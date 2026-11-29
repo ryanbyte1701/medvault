@@ -1,57 +1,85 @@
 # MedVault for Synology DSM 7.2+ (Container Manager > Project).
 # See deploy/synology/README.md for the step-by-step setup.
+#
+# Settings live in .env next to this file (copy .env.example to .env).
+# Passwords and client secrets go in files under secrets/, never in .env or here.
 services:
   medvault:
-    image: ghcr.io/ryanbyte1701/medvault:latest
+    image: ghcr.io/ryanbyte1701/medvault:${MEDVAULT_TAG:-latest}
     # Or build on the NAS from a copy of the repo instead of pulling:
     # build: /volume1/docker/medvault/src/server
     container_name: medvault
     restart: unless-stopped
     ports:
-      # NAS port 8765 -> container 8080, reachable ONLY from the NAS itself.
+      # NAS port -> container 8080, reachable ONLY from the NAS itself.
       # Phones and computers reach MedVault through DSM's HTTPS reverse proxy
       # (see README), so passwords and keys never cross the LAN in clear.
       # Avoid 5000/5001 (DSM) and 80/443.
-      - "127.0.0.1:8765:8080"
+      - "127.0.0.1:${MEDVAULT_PORT:-8765}:8080"
     volumes:
       # Encrypted vault: database, keystore, encrypted files. Nothing in here is
       # readable without your encryption key or recovery key file.
       - /volume1/docker/medvault/data:/data
+      # Secret files (OIDC client secret, LDAP bind password, optional
+      # passphrase). Read-only; point the *_FILE settings in .env at them.
+      - /volume1/docker/medvault/secrets:/run/secrets:ro
       # Optional "USB / local disk" backup destination (USB drive plugged into
       # the NAS, or a second volume). Pick it in MedVault as /backups/usb1.
       # - /volumeUSB1/usbshare:/backups/usb1
       # - /volume2/backup:/backups/volume2
     environment:
-      # Owner of /volume1/docker/medvault/data. Find it over SSH with
-      # `id <your DSM user>`; the first DSM admin is usually 1026, group users = 100.
-      PUID: "1026"
-      PGID: "100"
-      TZ: America/New_York
+      # Owner of /volume1/docker/medvault/data (`id <DSM user>` over SSH).
+      PUID: ${PUID:-1026}
+      PGID: ${PGID:-100}
+      TZ: ${TZ:-America/New_York}
       # The HTTPS address you open MedVault at through DSM's reverse proxy.
-      # Needed for the Google Drive / Box "Connect account" buttons.
-      MEDVAULT_PUBLIC_URL: https://scans.example.synology.me
+      # Needed for SSO redirects and the Google Drive / Box buttons.
+      MEDVAULT_PUBLIC_URL: ${MEDVAULT_PUBLIC_URL:?Set MEDVAULT_PUBLIC_URL in .env}
       MEDVAULT_COOKIE_SECURE: "auto"
-      MEDVAULT_MAX_UPLOAD_MB: "4096"
+      MEDVAULT_MAX_UPLOAD_MB: ${MEDVAULT_MAX_UPLOAD_MB:-4096}
       # DSM's reverse proxy reaches the container through the Docker bridge;
       # only it may set X-Forwarded-Proto/For.
       FORWARDED_ALLOW_IPS: "172.16.0.0/12"
-      # Lock the vault after this many idle minutes (0 = stay unlocked)
-      MEDVAULT_AUTO_LOCK_MINUTES: "0"
-      # Optional unattended unlock after NAS reboots (see README trade-offs):
-      # MEDVAULT_PASSPHRASE_FILE: /run/secrets/medvault_passphrase
-    # volumes for the optional secret above:
-    #   - /volume1/docker/medvault/secrets/passphrase.txt:/run/secrets/medvault_passphrase:ro
+      MEDVAULT_AUTO_LOCK_MINUTES: ${MEDVAULT_AUTO_LOCK_MINUTES:-0}
+      MEDVAULT_SESSION_IDLE_DAYS: ${MEDVAULT_SESSION_IDLE_DAYS:-14}
+      # AI explanations are off until you turn them on in Settings.
+      # "off" removes the feature entirely.
+      MEDVAULT_AI: ${MEDVAULT_AI:-}
+      # Optional single sign-on (OIDC). Empty = configure in Settings instead.
+      MEDVAULT_OIDC_PRESET: ${MEDVAULT_OIDC_PRESET:-}
+      MEDVAULT_OIDC_ISSUER: ${MEDVAULT_OIDC_ISSUER:-}
+      MEDVAULT_OIDC_CLIENT_ID: ${MEDVAULT_OIDC_CLIENT_ID:-}
+      MEDVAULT_OIDC_CLIENT_SECRET_FILE: ${MEDVAULT_OIDC_CLIENT_SECRET_FILE:-}
+      # Optional directory sign-in (LDAPS). Empty = configure in Settings instead.
+      MEDVAULT_LDAP_PRESET: ${MEDVAULT_LDAP_PRESET:-}
+      MEDVAULT_LDAP_URL: ${MEDVAULT_LDAP_URL:-}
+      MEDVAULT_LDAP_BIND_DN: ${MEDVAULT_LDAP_BIND_DN:-}
+      MEDVAULT_LDAP_BIND_PASSWORD_FILE: ${MEDVAULT_LDAP_BIND_PASSWORD_FILE:-}
+      MEDVAULT_LDAP_BASE_DN: ${MEDVAULT_LDAP_BASE_DN:-}
+      MEDVAULT_LDAP_GROUPS: ${MEDVAULT_LDAP_GROUPS:-}
+      MEDVAULT_LDAP_PIN_SHA256: ${MEDVAULT_LDAP_PIN_SHA256:-}
+      # Optional unattended unlock after NAS reboots (see README trade-offs).
+      MEDVAULT_PASSPHRASE_FILE: ${MEDVAULT_PASSPHRASE_FILE:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=4).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    # Hardened, no privileged mode: read-only root, all capabilities dropped
+    # except the few the entrypoint needs to fix /data ownership and then drop
+    # to PUID:PGID.
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777
     cap_drop: [ALL]
-    # only for the entrypoint: fix /data ownership, then drop to PUID:PGID
     cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
     security_opt:
       - no-new-privileges:true
     ulimits:
       nofile: {soft: 65536, hard: 65536}
-    mem_limit: 1g
+    mem_limit: ${MEDVAULT_MEM_LIMIT:-1g}
+    stop_grace_period: 30s
     logging:
       driver: json-file
       options:
