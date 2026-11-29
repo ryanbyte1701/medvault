@@ -34,7 +34,7 @@ services:
       TZ: ${TZ:-America/New_York}
       # The HTTPS address you open MedVault at through DSM's reverse proxy.
       # Needed for SSO redirects and the Google Drive / Box buttons.
-      MEDVAULT_PUBLIC_URL: ${MEDVAULT_PUBLIC_URL:?Set MEDVAULT_PUBLIC_URL in .env}
+      MEDVAULT_PUBLIC_URL: ${MEDVAULT_PUBLIC_URL:-}
       MEDVAULT_COOKIE_SECURE: "auto"
       MEDVAULT_MAX_UPLOAD_MB: ${MEDVAULT_MAX_UPLOAD_MB:-4096}
       # DSM's reverse proxy reaches the container through the Docker bridge;

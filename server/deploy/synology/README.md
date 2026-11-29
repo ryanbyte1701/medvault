@@ -28,7 +28,7 @@ Open `.env` in Text Editor (Package Center) and set:
 
 | Setting | What to put |
 |---|---|
-| `MEDVAULT_PUBLIC_URL` | **Required.** The HTTPS address from step 4, e.g. `https://scans.yourname.synology.me`. The project won't start without it. |
+| `MEDVAULT_PUBLIC_URL` | The HTTPS address from step 4, e.g. `https://scans.yourname.synology.me`. Needed for SSO and the Google Drive / Box buttons. |
 | `PUID` / `PGID` | Owner of the `data` folder. SSH in and run `id yourDSMuser`. The first admin account is usually `uid=1026`, `gid=100` (users). |
 | `TZ` | Your time zone, e.g. `America/Chicago`. Backup schedules and file names use it. |
 | `MEDVAULT_PORT` | `8765` by default, bound to `127.0.0.1`: only the NAS itself (its reverse proxy) can reach the container. Change it if 8765 is taken. |
@@ -200,7 +200,7 @@ Container Manager › Project › medvault › Action › **Build** (it re-pulls
 
 | Symptom | Fix |
 |---|---|
-| Project won't start: `Set MEDVAULT_PUBLIC_URL in .env` | `.env` is missing, misnamed (`env.txt`, `.env.example`) or not in the project folder. |
+| Settings from `.env` are ignored | `.env` is missing, misnamed (`env.txt`, `.env.example`) or not in the same folder as the compose file. |
 | Project won't start: bind mount path does not exist | Create `data/` and `secrets/` in `/volume1/docker/medvault`. |
 | Container shows *unhealthy* | Open its Log. Usually it is still starting (allow 30 s), or `/data` permissions (next row). |
 | Container restarts with `Permission denied` on `/data` | `PUID`/`PGID` don't match the folder owner. Fix them, or let the container chown it by restarting it once. |
