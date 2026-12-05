@@ -130,6 +130,59 @@ LR(jane, "Labcorp", "2024-05-28", "Dr. Alvarez", { glucose: 94, creatinine: 0.82
 LR(jane, "Labcorp", "2025-06-03", "Dr. Alvarez", { glucose: 101, creatinine: 0.85, ldl: 118, hdl: 61, a1c: 5.7, tsh: 2.6, hgb: 13.0, vitd: 31 });
 LR(jane, "Quest Diagnostics", "2026-06-09", "Dr. Alvarez", { glucose: 97, creatinine: 0.80, ldl: 104, hdl: 63, a1c: 5.6, tsh: 3.1, hgb: 13.4, vitd: 38 });
 LR(mom, "Labcorp", "2026-02-11", "Dr. Huang", { glucose: 112, creatinine: 1.12, ldl: 88, hdl: 52, a1c: 6.1, hgb: 11.4 });
+// ---------------------------------------------------------- sample dental records (the Dental tab of a patient)
+const DINFO = {
+  ocr: true,
+  codes: [["D0120", "Periodic exam", "diagnostic"], ["D0274", "Bitewing X-rays, four images", "diagnostic"], ["D1110", "Adult cleaning", "preventive"], ["D1351", "Sealant", "preventive", "sealant"],
+    ["D2392", "White (composite) filling, back tooth, 2 surfaces", "restorative", "filling"], ["D2391", "White (composite) filling, back tooth, 1 surface", "restorative", "filling"],
+    ["D2740", "Crown, porcelain/ceramic", "restorative", "crown"], ["D2950", "Core buildup", "restorative", "post_core"], ["D3330", "Root canal, molar", "endodontic", "root_canal"],
+    ["D6010", "Implant placement", "implant", "implant"], ["D7140", "Extraction, erupted tooth", "surgery", "extraction"], ["D9944", "Night guard, hard", "other"]]
+    .map(([code, label, category, restoration]) => ({ code, label, category, restoration: restoration || null })),
+  categories: [["diagnostic", "Exams and X-rays"], ["preventive", "Cleanings and prevention"], ["restorative", "Fillings and crowns"], ["endodontic", "Root canals"], ["implant", "Implants"], ["surgery", "Extractions and oral surgery"], ["other", "Other services"]].map(([id, label]) => ({ id, label })),
+  restoration_types: { filling: "Filling", crown: "Crown", root_canal: "Root canal", bridge: "Bridge", implant: "Implant", veneer: "Veneer", inlay_onlay: "Inlay / onlay", post_core: "Post / core buildup", sealant: "Sealant", extraction: "Extraction (missing tooth)", denture: "Denture / partial", other: "Other" },
+  materials: { composite: "Composite (white)", amalgam: "Amalgam (silver)", porcelain: "Porcelain / ceramic", zirconia: "Zirconia", pfm: "Porcelain fused to metal", gold: "Gold", titanium: "Titanium", resin: "Resin", other: "Other" },
+  specialties: { general: "General dentist", hygienist: "Hygienist", orthodontist: "Orthodontist", periodontist: "Periodontist", endodontist: "Endodontist", oral_surgeon: "Oral surgeon", pediatric: "Pediatric dentist", other: "Other" },
+  visit_types: { checkup: "Checkup and cleaning", exam: "Exam", treatment: "Treatment", emergency: "Emergency", consult: "Consultation", follow_up: "Follow-up", other: "Other" },
+  procedure_status: { completed: "Done", planned: "Planned", declined: "Declined" },
+  restoration_status: { current: "In place", replaced: "Replaced", failed: "Failed", removed: "Removed" },
+  formats: ["ZIP", "PDF", "photo", "CSV", "FHIR JSON", "C-CDA XML", "TXT", "X-ray images", "DICOM"],
+};
+db.dental = [];
+const DR = (pat, kind, o) => { const r = { id: id(), kind, patient_id: pat.id, status: "saved", created_at: iso(20), updated_at: iso(20), ...o }; db.dental.push(r); return r; };
+{
+  const lopez = DR(jane, "dentist", { name: "Dr. Maria Lopez", practice: "Sunrise Family Dental", specialty: "general", phone: "(602) 555-0142", address: "1200 E Camelback Rd, Phoenix, AZ", primary: true });
+  const chen = DR(jane, "dentist", { name: "Dr. Alan Chen", practice: "Desert Endodontics", specialty: "endodontist", phone: "(480) 555-0199" });
+  const visit = (date, type, reason, dr, next_visit) => DR(jane, "visit", { date, type, reason, dentist_id: dr.id, next_visit });
+  const proc = (v, code, tooth, surfaces, fee, rest, mat) => {
+    const c = DINFO.codes.find(x => x.code === code);
+    const p = DR(jane, "procedure", { date: v ? v.date : null, visit_id: v ? v.id : null, dentist_id: v ? v.dentist_id : lopez.id, code, description: c.label, category: c.category, tooth, surfaces, fee, status: v ? "completed" : "planned" });
+    if (v && rest) DR(jane, "restoration", { type: rest, material: mat, tooth, surfaces, date: v.date, status: "current", dentist_id: v.dentist_id, procedure_id: p.id });
+  };
+  const v1 = visit("2024-03-12", "checkup", "Six-month checkup", lopez);
+  proc(v1, "D0120"); proc(v1, "D1110", null, null, 120); proc(v1, "D0274", null, null, 78);
+  const v2 = visit("2024-04-02", "treatment", "Two cavities", lopez);
+  proc(v2, "D2392", "14", "MO", 215, "filling", "composite"); proc(v2, "D2391", "19", "O", 170, "filling", "composite");
+  const v3 = visit("2025-02-20", "treatment", "Root canal", chen);
+  proc(v3, "D3330", "30", null, 1100, "root_canal");
+  const v4 = visit("2025-03-27", "treatment", "Crown after root canal", lopez);
+  proc(v4, "D2950", "30", null, 310, "post_core"); proc(v4, "D2740", "30", null, 1250, "crown", "porcelain");
+  const v5 = visit("2026-09-15", "checkup", "Six-month checkup", lopez, "2027-03-16");
+  proc(v5, "D0120", null, null, 65); proc(v5, "D1110", null, null, 120);
+  DR(jane, "restoration", { type: "extraction", tooth: "1", date: "2012-06-01", status: "current", notes: "Wisdom tooth" });
+  DR(jane, "restoration", { type: "extraction", tooth: "16", date: "2012-06-01", status: "current", notes: "Wisdom tooth" });
+  DR(jane, "restoration", { type: "sealant", tooth: "3", surfaces: "O", date: "2004-08-10", status: "current" });
+  proc(null, "D2740", "3", null, 1250);
+  DR(jane, "invoice", { date: "2025-03-27", dentist_id: lopez.id, visit_id: v4.id, invoice_number: "ST-88213", total: 1560, insurance_paid: 780, adjustments: 120, patient_due: 660, paid: 660, paid_date: "2025-04-10", items: [], file_id: null });
+  DR(jane, "invoice", { date: "2025-02-20", dentist_id: chen.id, visit_id: v3.id, invoice_number: "DE-2291", total: 1100, insurance_paid: 550, patient_due: 550, paid: 550, paid_date: "2025-02-20", items: [], file_id: null });
+}
+const dentalOut = pid => {
+  const mine = db.dental.filter(r => r.patient_id === pid), k = kind => mine.filter(r => r.kind === kind);
+  const by = (a, b) => (b.date || "").localeCompare(a.date || "");
+  const inv = k("invoice").sort(by), sum = f => inv.reduce((a, x) => a + (x[f] || 0), 0);
+  const today = new Date(now).toISOString().slice(0, 10);
+  return { dentists: k("dentist"), visits: k("visit").sort(by), procedures: k("procedure").sort(by), restorations: k("restoration").sort(by), invoices: inv, drafts: [], imports: [], xray_studies: [], docs_study_id: null,
+    next_visit: k("visit").map(v => v.next_visit).filter(d => d && d >= today).sort()[0] || null, totals: { billed: sum("total"), insurance: sum("insurance_paid"), patient: sum("patient_due"), paid: sum("paid") } };
+};
 const labReportOut = r => { const { results, ...o } = r; return { ...o, result_count: results.length, flagged_count: results.filter(x => x.flag).length }; };
 const labPoints = pid => db.labs.filter(r => r.patient_id === pid).flatMap(r => r.results).sort((a, b) => a.date.localeCompare(b.date));
 const PANELS = ["Metabolic", "Liver", "Lipids", "CBC", "Diabetes", "Thyroid", "Vitamins", "Other"];
@@ -214,7 +267,8 @@ const pub = f => { const { _img, _report, _blob, ...o } = f; return o; };
 const counts = pid => {
   const ss = db.studies.filter(s => s.patient_id === pid);
   return { study_count: ss.length, file_count: db.files.filter(f => f.patient_id === pid).length, last_study_date: ss.map(s => s.study_date).filter(Boolean).sort().pop() || null, scan_count: ss.length, last_scan_date: ss.map(s => s.study_date).filter(Boolean).sort().pop() || null,
-    lab_report_count: db.labs.filter(r => r.patient_id === pid).length, lab_draft_count: 0 };
+    lab_report_count: db.labs.filter(r => r.patient_id === pid).length, lab_draft_count: 0,
+    dental_visit_count: db.dental.filter(r => r.patient_id === pid && r.kind === "visit").length, dental_draft_count: 0 };
 };
 const studyOut = s => ({ ...s, file_count: db.files.filter(f => f.study_id === s.id).length });
 const need = () => { if (!state.authed) err(401, "Not signed in", "unauthenticated"); if (!state.unlocked) err(423, "Vault is locked", "locked"); };
@@ -264,7 +318,7 @@ async function req(method, path, body) {
   if ((m = url.match(/^\/api\/patients\/([^/]+)$/))) {
     const p = findP(m[1]);
     if (method === "PUT") { Object.assign(p, Object.fromEntries(Object.entries(body).map(([k, v]) => [k, v || null]))); if (!p.name) err(400, "Patient name is required"); }
-    if (method === "DELETE") { db.patients = db.patients.filter(x => x !== p); db.studies = db.studies.filter(s => s.patient_id !== p.id); db.files = db.files.filter(f => f.patient_id !== p.id); db.labs = db.labs.filter(r => r.patient_id !== p.id); return { ok: true }; }
+    if (method === "DELETE") { db.patients = db.patients.filter(x => x !== p); db.dental = db.dental.filter(r => r.patient_id !== p.id); db.studies = db.studies.filter(s => s.patient_id !== p.id); db.files = db.files.filter(f => f.patient_id !== p.id); db.labs = db.labs.filter(r => r.patient_id !== p.id); return { ok: true }; }
     return { ...p, ...counts(p.id) };
   }
   if (url === "/api/labs/recent") {
@@ -272,6 +326,10 @@ async function req(method, path, body) {
     return [...db.labs].sort((a, b) => b.collected.localeCompare(a.collected)).slice(0, lim).map(r => ({ ...labReportOut(r), patient_name: db.patients.find(p => p.id === r.patient_id)?.name || null,
       flagged: r.results.filter(x => x.flag).slice(0, 4).map(x => ({ name: x.name, flag: x.flag })) }));
   }
+  if (url === "/api/dental/info") return DINFO;
+  if ((m = url.match(/^\/api\/patients\/([^/]+)\/dental$/))) { findP(m[1]); return dentalOut(m[1]); }
+  if ((m = url.match(/^\/api\/patients\/([^/]+)\/dental\/[a-z]+$/)) && method === "POST") err(400, "Adding dental records is off in this preview");
+  if ((m = url.match(/^\/api\/dental\/([^/]+)$/))) { const r = db.dental.find(x => x.id === m[1]) || err(404, "Dental record not found"); if (method !== "GET") err(400, "Editing is off in this preview"); return r; }
   if (url === "/api/labs/info") return { ocr: true, catalog: Object.entries(TESTS).map(([key, t]) => ({ key, name: t[0], panel: t[1], unit: t[2], loinc: t[5] })) };
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/labs\/reports$/))) { findP(m[1]); if (method === "POST") err(400, "Entering results is off in this preview"); return db.labs.filter(r => r.patient_id === m[1]).map(labReportOut).sort((a, b) => b.collected.localeCompare(a.collected)); }
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/labs\/analytes$/))) { findP(m[1]); return labAnalytes(m[1]); }
@@ -363,6 +421,7 @@ async function upload(path, form, onProgress) {
   if (url === "/api/setup/restore") { state.setup = state.authed = state.unlocked = true; return { patients: db.patients.length, files: db.files.length }; }
   if (url === "/api/backups/restore") { if (form.get("confirm") !== "REPLACE") err(400, "Type REPLACE to confirm restoring over current data"); await wait(800); return { patients: db.patients.length, files: db.files.length }; }
   need();
+  if (/\/dental\/(import|invoices\/scan)$/.test(url)) err(400, "Reading dental records and invoices needs the real server. This preview shows sample records only.");
   if (/\/labs\/upload$/.test(url)) err(400, "Reading lab reports needs the real server. This preview shows sample results only.");
   let m, pid, sid = null;
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/import$/))) pid = findP(m[1]).id;

@@ -123,6 +123,18 @@ LABELS = {
     "lab.update": "Edited lab results",
     "lab.delete": "Deleted lab results",
     "lab.export": "Exported lab results",
+    "dental.view": "Viewed dental records",
+    "dental.import": "Uploaded records from a dentist",
+    "dental.import_save": "Saved imported dental records",
+    "dental.import_update": "Edited an import of dental records",
+    "dental.import_delete": "Discarded an import of dental records",
+    "dental.invoice_scan": "Scanned a dental invoice",
+    "dental.invoice_save": "Saved a dental invoice",
+    "dental.export": "Exported dental history",
+    **{f"dental.{k}_{a}": f"{verb} {what}" for k, what in {
+        "dentist": "a dentist", "visit": "a dental visit", "procedure": "a dental procedure",
+        "restoration": "a filling, crown or other restoration", "invoice": "a dental invoice",
+    }.items() for a, verb in (("create", "Added"), ("update", "Edited"), ("delete", "Deleted"))},
     "activity.export": "Exported the activity log",
     "activity.verify": "Checked the activity log",
 }
@@ -139,6 +151,7 @@ CATEGORIES = {
     "activity": "Activity log",
     "ai": "AI",
     "lab": "Labs",
+    "dental": "Dental",
 }
 
 

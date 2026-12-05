@@ -26,6 +26,15 @@ a USB disk.
   and lets you check and correct everything before it is saved. Each test
   gets a graph over time with its reference range. Reading happens on your
   server; nothing is sent anywhere.
+- **DentalVault (dental records)**: a Dental tab in each patient record for
+  dentists, visits, procedures (CDT codes, tooth, surfaces, fees), and
+  fillings, crowns, root canals, implants, bridges and other work on a tooth
+  chart. Upload what the dental office gives you and MedVault unpacks and
+  reads it: ZIP exports, PDF treatment histories, ledgers and statements (or
+  photos of them), CSV exports, FHIR JSON and C-CDA XML. X-rays in an export
+  open in the viewer. Scan or photograph an invoice and the date, amounts and
+  lines are read for you. You check everything before it is saved. See
+  [DentalVault](#dentalvault).
 - **Compare side by side**: put two studies of the same patient next to each
   other (prior on the left, current on the right). Suggested matches come first:
   same type of scan and body part, closest in time. Zoom, pan, window/level,
@@ -88,6 +97,48 @@ All screenshots use the default dark theme and the built-in sample vault
 <img src="docs/screenshots/mobile-compare.png" width="16%" alt="Phone: two studies compared, stacked">
 <img src="docs/screenshots/mobile-backups.png" width="16%" alt="Phone: backups">
 </p>
+
+## DentalVault
+
+Open a patient and choose the **Dental** tab.
+
+- **Upload from dentist** takes one or more files. A ZIP is unpacked (viewer
+  programs, `__MACOSX` and other junk are skipped, with the same zip-bomb limits
+  as imaging uploads). What is read:
+
+  | File | What MedVault reads |
+  | --- | --- |
+  | PDF (text) | Treatment history, ledger, walkout statement or treatment plan: date, CDT code, description, tooth, surfaces, fee; dentist name (DDS/DMD), practice, phone, NPI; patient name and date of birth (to warn if it is someone else). Rows under a "Treatment plan" heading are marked planned. |
+  | PDF scan or photo | The same, through Tesseract OCR (on the server, as for lab reports). |
+  | CSV / TSV | Columns matched by name (Date, Code / Proc Code / ADA Code, Description, Tooth, Surface, Fee, Provider, Status, Insurance Paid…). |
+  | JSON | FHIR R4: Procedure, Encounter, Practitioner, Organization, Claim and ExplanationOfBenefit (FDI tooth numbers are converted to Universal). A plain list of procedures also works. |
+  | XML | C-CDA / CCD documents: procedures coded in CDT, performer and organization. Files with a DOCTYPE or entities are refused. |
+  | JPG/PNG/DICOM in a ZIP | Kept as a "Dental X-rays" study (modality IO), shown under Scans and in the viewer. |
+
+  The review screen lists every procedure found; untick, edit or add rows and
+  choose or create the dentist. Saving creates one visit per date, the
+  procedures, and an entry on the tooth chart for each filling, crown, root
+  canal, implant, bridge, veneer, sealant or extraction (from the CDT code).
+  Procedures already on file (same date, code, tooth and surfaces) are skipped,
+  so uploading the same export twice adds nothing.
+- **Scan invoice** takes a photo or PDF and reads the invoice or statement
+  number, date, total, insurance payment, adjustments, patient portion and
+  amount paid, plus any lines with procedure codes. Saving can also add those
+  lines to the procedure history.
+- Everything can also be added and edited by hand. **Export CSV** downloads the
+  procedure history. The originals are kept, encrypted, in a "Dental records"
+  study of the patient, and all dental data is part of backups, key changes and
+  `tools/restore.py` (which writes `dental.json` per patient).
+
+<table>
+<tr>
+<td colspan="2"><img src="docs/screenshots/dental.png" alt="Dental tab with the tooth chart, planned treatment and the list of fillings and crowns"><br><sub><b>DentalVault.</b> Tooth chart from the procedure codes, planned treatment, visits, invoices and dentists.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/dental-import-review.png" alt="Reviewing procedures read from a dentist's ZIP export"><br><sub><b>Upload from dentist.</b> A ZIP export unpacked and read, ready to check.</sub></td>
+<td width="50%"><img src="docs/screenshots/dental-invoice.png" alt="Reviewing a scanned dental invoice"><br><sub><b>Scan invoice.</b> Date, amounts and lines read from a statement.</sub></td>
+</tr>
+</table>
 
 ## Upgrading from ScanVault
 

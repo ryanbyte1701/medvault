@@ -97,6 +97,7 @@ const I = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10.5 9-7 9 7V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
   chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+  tooth: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 3C5 3 3.5 5 3.5 7.6c0 2.2.9 3.6 1.4 5.4.6 2.3.7 8 2.8 8 1.8 0 1.7-5.5 4.3-5.5s2.5 5.5 4.3 5.5c2.1 0 2.2-5.7 2.8-8 .5-1.8 1.4-3.2 1.4-5.4C20.5 5 19 3 16.5 3c-1.9 0-2.8 1.1-4.5 1.1S9.4 3 7.5 3Z"/></svg>',
   flask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
@@ -225,7 +226,7 @@ function render() {
 function shell(active) {
   const nav = [["home", "Home", I.home], ["patients", "Patients", I.users], ["upload", "Upload", I.upload], ["backups", "Backups", I.cloud], ["activity", "Activity", I.activity], ["settings", "Settings", I.gear]];
   const tabs = nav; // six fit the phone tab bar. Labs live in each patient record, next to their scans.
-  const on = n => (n === active || (n === "patients" && ["patient", "study", "labs"].includes(active))) ? "on" : "";
+  const on = n => (n === active || (n === "patients" && ["patient", "study", "labs", "dental"].includes(active))) ? "on" : "";
   app.innerHTML = `${API.demo ? '<div class="demo-banner">Interactive preview with sample patients. Nothing leaves your browser and nothing is stored.</div>' : ""}
   <div class="shell">
     <nav class="side" aria-label="Main">
@@ -779,10 +780,11 @@ function patientForm(p) {
   if (d) d.onclick = async () => { m.close(); if (await confirmBox("Delete patient?", `This permanently deletes ${esc(p.name)} and all ${p.file_count} files from this server. Existing backups keep their copy.`)) { await API.req("DELETE", `/api/patients/${p.id}`); toast("Deleted"); go("patients"); } };
 }
 
-// A patient record holds both kinds of results: imaging studies (Scans) and lab
-// results (Labs). Both tabs share this header; the Labs tab is drawn by labs.js.
+// A patient record holds imaging studies (Scans), lab results (Labs) and dental
+// records (Dental). The tabs share this header; Labs is drawn by labs.js and
+// Dental by dental.js.
 function patientHead(p, tab) {
-  const id = esc(p.id), drafts = p.lab_draft_count || 0;
+  const id = esc(p.id), drafts = p.lab_draft_count || 0, ddrafts = p.dental_draft_count || 0;
   const t = (key, route, icon, label, n, extra = "") => `<a role="tab" id="tab-${key}" aria-selected="${tab === key}" aria-controls="tabpanel" tabindex="${tab === key ? 0 : -1}" class="${tab === key ? "on" : ""}" href="#/${route}/${id}" data-go="${route}/${id}">${icon}<span>${label}</span><span class="n">${n || 0}</span>${extra}</a>`;
   return `<div class="crumbs"><a href="#/patients" data-go="patients">Patients</a><span>/</span><span>${esc(p.name)}</span></div>
   <div class="card phead"><div class="avatar">${esc(initials(p.name))}</div>
@@ -794,6 +796,7 @@ function patientHead(p, tab) {
   <div class="ptabs" role="tablist" aria-label="Records for ${esc(p.name)}">
     ${t("scans", "patient", I.scan, "Scans", p.scan_count ?? p.study_count)}
     ${t("labs", "labs", I.flask, "Labs", p.lab_report_count, drafts ? `<span class="badge warn">${drafts} to review</span>` : "")}
+    ${t("dental", "dental", I.tooth, "Dental", p.dental_visit_count, ddrafts ? `<span class="badge warn">${ddrafts} to review</span>` : "")}
   </div>`;
 }
 function wirePatientHead(p) {
@@ -802,8 +805,9 @@ function wirePatientHead(p) {
   const tl = $(".ptabs");
   tl.addEventListener("keydown", e => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-    const other = $$("[role=tab]", tl).find(a => a.getAttribute("aria-selected") !== "true");
-    if (other) { e.preventDefault(); other.click(); }
+    const tabs = $$("[role=tab]", tl), cur = tabs.findIndex(a => a.getAttribute("aria-selected") === "true");
+    const next = { ArrowLeft: (cur - 1 + tabs.length) % tabs.length, ArrowRight: (cur + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[e.key];
+    if (next !== cur && tabs[next]) { e.preventDefault(); tabs[next].click(); }
   });
   const sel = $("[role=tab][aria-selected=true]", tl);
   if (sel && S.focusTab) { S.focusTab = false; sel.focus(); }
@@ -812,8 +816,9 @@ function wirePatientHead(p) {
 
 async function viewPatient(id) {
   const [p, all] = await Promise.all([API.req("GET", `/api/patients/${id}`), API.req("GET", `/api/patients/${id}/studies`)]);
-  // Lab report PDFs are filed in a "LAB" study; they are reached from the Labs tab.
-  const studies = all.filter(s => s.modality !== "LAB");
+  // Lab report PDFs are filed in a "LAB" study and dental records in a "DENTAL"
+  // one; they are reached from the Labs and Dental tabs.
+  const studies = all.filter(s => s.modality !== "LAB" && s.modality !== "DENTAL");
   const thumbs = {};
   await Promise.all(studies.slice(0, 30).map(async s => { if (s.file_count) thumbs[s.id] = (await API.req("GET", `/api/studies/${s.id}/files`)).slice(0, 4); }));
   const m = main();
@@ -1564,7 +1569,7 @@ async function restoreDialog({ file, targets }) {
 
 // ------------------------------------------------------------------ settings
 // ------------------------------------------------------------------ activity log
-const ACT_ICON = { auth: I.key, vault: I.lock, patient: I.users, study: I.scan, file: I.file, backup: I.cloud, sso: I.shield, activity: I.activity, ai: I.info, lab: I.pdf };
+const ACT_ICON = { auth: I.key, vault: I.lock, patient: I.users, study: I.scan, file: I.file, backup: I.cloud, sso: I.shield, activity: I.activity, ai: I.info, lab: I.pdf, dental: I.tooth };
 const CLIENT = { web: "Web", android: "Android app", api: "API", system: "MedVault" };
 const DETAIL_LABELS = { method: "Method", reason: "Reason", attempted_username: "Username tried", provider: "Provider", email: "Account", filename: "File", previous_filename: "Was named",
   filenames: "Files", files: "Files", bytes: "Size", duplicates: "Already in vault", skipped: "Skipped", how: "How", new_study: "New study", changed: "Changed fields", previous_name: "Was named",
@@ -2114,7 +2119,7 @@ async function aiAuditLog() {
     body.innerHTML = rows.length ? `<div class="stack" style="gap:8px">${rows.map(r => `<div class="small" style="border-bottom:1px solid var(--line);padding-bottom:8px"><b>${esc(fmtDT(r.at))}</b> · ${esc(r.user || "")} · ${esc(r.endpoint || "")} ${r.model ? `<span class="mono">${esc(r.model)}</span>` : ""}<br>${what(r)} · <span class="${r.status === "ok" ? "" : "err"}">${esc(r.status)}${r.error ? ": " + esc(r.error) : ""}</span></div>`).join("")}</div>` : `<p class="small muted">Nothing has been sent yet.</p>`;
   } catch (er) { body.innerHTML = `<p class="err">${esc(er.message)}</p>`; }
 }
-// Feature modules (static/labs.js) build on these.
+// Feature modules (static/labs.js, static/dental.js) build on these.
 window.SV = { API, S, render, $, $$, esc, fmtDate, toast, modal, confirmBox, main, mobileHead, handleErr, go, wireDrop, I, initials, age, patientHead, wirePatientHead };
 
 boot();

@@ -17,6 +17,7 @@ Output:
           report.pdf
           IM000001.dcm ...
         lab-results.csv             # LabsVault values, one row per result
+        dental.json                 # DentalVault: dentists, visits, procedures, restorations, invoices
 Add --vault-only to just extract the encrypted vault (to import into a new
 MedVault via setup > Restore instead).
 """
@@ -126,6 +127,25 @@ def lab_results(db, mk: bytes, pid: str, failed: list) -> list[dict]:
     return out
 
 
+def dental_records(db, mk: bytes, pid: str, failed: list) -> dict:
+    """DentalVault records of one patient, grouped by kind (saved ones only)."""
+    out: dict = {}
+    try:
+        rows = db.execute("SELECT * FROM dental_records WHERE patient_id=? AND status='saved'", (pid,)).fetchall()
+    except sqlite3.OperationalError:
+        return out  # made before DentalVault existed
+    for r in rows:
+        try:
+            d = crypto.open_json(mk, r["blob"], f"dental:{r['id']}")
+        except crypto.CryptoError as exc:
+            failed.append(f"dental record {r['id']}: {exc}")
+            continue
+        out.setdefault(r["kind"] + "s", []).append({"id": r["id"], **d})
+    for v in out.values():
+        v.sort(key=lambda d: d.get("date") or "")
+    return out
+
+
 def export(mk: bytes, work: Path, out: Path) -> int:
     db = sqlite3.connect(work / "scanvault.db")
     db.row_factory = sqlite3.Row
@@ -177,6 +197,11 @@ def export(mk: bytes, work: Path, out: Path) -> int:
                     w.writerow(LAB_COLS)
                     for r in prec["lab_results"]:
                         w.writerow([r.get(k, "") if r.get(k) is not None else "" for k in LAB_COLS])
+            dental = dental_records(db, mk, p["id"], failed)
+            if dental:
+                prec["dental"] = dental
+                pdir.mkdir(parents=True, exist_ok=True)
+                (pdir / "dental.json").write_text(json.dumps(dental, indent=2))
             index.append(prec)
         export_activity(mk, db, out)
     finally:

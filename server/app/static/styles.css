@@ -568,3 +568,68 @@ code{overflow-wrap:anywhere;word-break:break-word}
 @media (max-width:1080px){.dgrid{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:820px){.sgrid{gap:10px}.stile{padding:12px 14px}.dgrid{gap:14px}}
 @media (max-width:560px){.sgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stile{padding:10px 12px;gap:8px 10px}.stile .hc-body>.small,.st-vault>.btn{display:none}.stile.warn .hc-body>.small{display:block}.st-backup,.st-disk{grid-column:span 2}.st-backup{order:1}.kgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ---------------------------------------------------------------- DentalVault */
+.linkish{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.linkish:hover{color:var(--teal);text-decoration-color:currentColor}
+.dsub{display:flex;margin:14px 0 4px;max-width:100%;overflow-x:auto;flex-wrap:nowrap}
+.dsub button{white-space:nowrap;flex:0 0 auto}
+.dsub .n,.ptabs .n{font-weight:500;opacity:.7;margin-left:2px}
+.dplan{margin:12px 0}
+.dplan ul{list-style:none;margin:0;padding:0 16px 14px;display:grid;gap:6px;font-size:14px}
+.dchart{padding-bottom:14px;margin-top:12px}
+.dchart>.side-h{flex-wrap:wrap}
+.jaw{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px;padding:6px 16px}
+.jaw.prim{grid-template-columns:repeat(auto-fill,minmax(44px,1fr))}
+.jaw + .jaw{border-top:2px dashed var(--line);padding-top:10px}
+.tooth{position:relative;display:grid;grid-template-rows:auto 1fr;justify-items:center;gap:3px;min-height:64px;padding:6px 2px;border:1px solid var(--line);border-radius:14px 14px 8px 8px;background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
+.tooth.lo{grid-template-rows:1fr auto;border-radius:8px 8px 14px 14px}
+.tooth.lo .tn{order:2}
+.tooth:hover{border-color:var(--teal)}
+.tooth.has{border-color:color-mix(in srgb,var(--teal) 45%,var(--line))}
+.tooth.missing{background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--muted) 18%,transparent) 6px 8px);color:var(--muted)}
+.tooth .tn{font-size:12px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.tooth .tm{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;align-content:center}
+.tooth .tp,.tp.static{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 2px var(--panel)}
+.tp.static{position:static;display:inline-block;vertical-align:middle;box-shadow:none}
+.tooth i,.dlegend i,i.rt{font-style:normal;font-size:10.5px;font-weight:750;line-height:1;padding:3px 4px;border-radius:5px;background:var(--teal-soft);color:var(--teal);min-width:16px;text-align:center;display:inline-block}
+.rt-filling{background:var(--teal-soft)!important;color:var(--teal)!important}
+.rt-crown,.rt-inlay_onlay,.rt-veneer{background:var(--amber-soft)!important;color:var(--amber)!important}
+.rt-root_canal,.rt-post_core{background:var(--red-soft)!important;color:var(--red)!important}
+.rt-implant,.rt-bridge,.rt-denture{background:var(--lab-soft)!important;color:var(--lab)!important}
+.rt-sealant{background:color-mix(in srgb,var(--green) 15%,transparent)!important;color:var(--green)!important}
+.rt-extraction,.rt-other{background:color-mix(in srgb,var(--muted) 16%,transparent)!important;color:var(--muted)!important}
+.dlegend{display:flex;flex-wrap:wrap;gap:8px 16px;padding:10px 16px 0;align-items:center}
+.dvisits{display:grid;gap:10px}
+.dvisit{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;padding:14px 16px}
+.dv-date{display:grid;align-content:start;gap:2px}
+.dprocs{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;font-size:14px}
+.dprocs li,.dlist li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;color:var(--muted);min-width:44px}
+.dlist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.dlist li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px}
+.ddentists{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.ddentist{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;padding:16px;align-items:start}
+.ddentist h3{font-size:16px;margin:0}
+.ddentist.former{opacity:.7}
+.ddentist .stack a{color:var(--teal)}
+.dpick{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;padding:12px 14px;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.dpick:hover{border-color:var(--teal)}
+.dpick svg{width:22px;height:22px;color:var(--teal)}
+.dpick span{display:grid;gap:2px}
+.dwho{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0;display:grid;gap:10px}
+.dwho legend{font-weight:650;font-size:14px;padding:0 4px}
+.drv input.dtiny{width:56px}
+.drv input[type=date]{width:150px}
+.drv input[data-k=description]{min-width:220px;width:100%}
+.dinv{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
+.dinv-img a{display:grid;place-items:center;gap:6px;min-height:120px;border:1px solid var(--line);border-radius:10px;overflow:hidden;color:var(--teal);text-decoration:none;font-size:14px;font-weight:600;background:var(--bg)}
+.dinv-img img{width:100%;max-height:320px;object-fit:contain;display:block}
+.dinv-img svg{width:32px;height:32px}
+@media (max-width:820px){
+  .jaw{grid-template-columns:repeat(8,minmax(0,1fr))}
+  .dvisit{grid-template-columns:minmax(0,1fr);gap:6px}
+  .dv-date{grid-auto-flow:column;justify-content:start;gap:8px;align-items:baseline}
+  .dinv{grid-template-columns:minmax(0,1fr)}
+  .ddentists{grid-template-columns:minmax(0,1fr)}
+}

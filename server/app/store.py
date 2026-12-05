@@ -61,6 +61,10 @@ CREATE TABLE IF NOT EXISTS lab_results (
 CREATE INDEX IF NOT EXISTS lab_reports_patient ON lab_reports(patient_id);
 CREATE INDEX IF NOT EXISTS lab_results_patient ON lab_results(patient_id);
 CREATE INDEX IF NOT EXISTS lab_results_report ON lab_results(report_id);
+CREATE TABLE IF NOT EXISTS dental_records (
+  id TEXT PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'saved', created_at REAL NOT NULL, updated_at REAL NOT NULL, blob BLOB NOT NULL);
+CREATE INDEX IF NOT EXISTS dental_records_patient ON dental_records(patient_id, kind);
 """ + AUDIT_SCHEMA
 
 

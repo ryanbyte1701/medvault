@@ -15,6 +15,7 @@ def main(out: str) -> None:
     css = (STATIC / "styles.css").read_text()
     app = (STATIC / "app.js").read_text()
     labs = (STATIC / "labs.js").read_text()
+    dental = (STATIC / "dental.js").read_text()
     demo = (ROOT / "tools" / "demo" / "demo.js").read_text()
     icon = (STATIC / "icon.svg").read_text()
     import base64
@@ -42,6 +43,9 @@ def main(out: str) -> None:
 </script>
 <script>
 {labs}
+</script>
+<script>
+{dental}
 </script>
 </body>
 </html>

@@ -1155,7 +1155,7 @@ def _rekey(old: bytes, passphrase: str) -> bytes:
             fsync_dir(store.dir)
             c.execute("BEGIN IMMEDIATE")
             try:
-                for t, ctx in (("patients", "patient"), ("studies", "study"), ("lab_reports", "labreport"), ("lab_results", "labresult")):
+                for t, ctx in (("patients", "patient"), ("studies", "study"), ("lab_reports", "labreport"), ("lab_results", "labresult"), ("dental_records", "dental")):
                     for r in c.execute(f"SELECT id, blob FROM {t}").fetchall():
                         d = unseal(old, r["blob"], f"{ctx}:{r['id']}")
                         c.execute(f"UPDATE {t} SET blob=? WHERE id=?", (seal(new, d, f"{ctx}:{r['id']}"), r["id"]))
@@ -1259,11 +1259,15 @@ def _patient_out(row, master: bytes, counts: dict | None = None) -> dict:
 
 
 def _empty_counts() -> dict:
-    return {"study_count": 0, "scan_count": 0, "file_count": 0, "last_study_date": None, "last_scan_date": None, "lab_report_count": 0, "lab_draft_count": 0}
+    return {"study_count": 0, "scan_count": 0, "file_count": 0, "last_study_date": None, "last_scan_date": None, "lab_report_count": 0, "lab_draft_count": 0,
+            "dental_visit_count": 0, "dental_record_count": 0, "dental_draft_count": 0}
 
 
 # Modality of the study a lab report's PDF is filed in (see labs.py).
 LAB_MODALITY = "LAB"
+# Modality of the study dental exports and invoices are filed in (see dental.py).
+DENTAL_MODALITY = "DENTAL"
+DOC_MODALITIES = (LAB_MODALITY, DENTAL_MODALITY)
 
 
 def _changed(old: dict, new: dict) -> list[str]:
@@ -1296,8 +1300,9 @@ def _patient_counts(master: bytes) -> dict:
         d = unseal(master, r["blob"], f"study:{r['id']}")
         sd = d.get("study_date")
         e = entry(r["patient_id"])
-        # Lab report PDFs are filed in a "LAB" study; they show under Labs, not Scans.
-        if d.get("modality") != LAB_MODALITY:
+        # Lab report PDFs are filed in a "LAB" study and dental records in a
+        # "DENTAL" one; they show under Labs and Dental, not Scans.
+        if d.get("modality") not in DOC_MODALITIES:
             e["scan_count"] += 1
             if sd and (not e["last_scan_date"] or sd > e["last_scan_date"]):
                 e["last_scan_date"] = sd
@@ -1305,6 +1310,14 @@ def _patient_counts(master: bytes) -> dict:
             e["last_study_date"] = sd
     for r in c.execute("SELECT patient_id, status, COUNT(*) n FROM lab_reports GROUP BY patient_id, status"):
         entry(r["patient_id"])["lab_report_count" if r["status"] == "saved" else "lab_draft_count"] += r["n"]
+    for r in c.execute("SELECT patient_id, kind, status, COUNT(*) n FROM dental_records GROUP BY patient_id, kind, status"):
+        e = entry(r["patient_id"])
+        if r["status"] == "draft":
+            e["dental_draft_count"] += r["n"]
+        elif r["kind"] != "import":
+            e["dental_record_count"] += r["n"]
+            if r["kind"] == "visit":
+                e["dental_visit_count"] += r["n"]
     return out
 
 
@@ -2413,6 +2426,7 @@ def _counts() -> dict:
         "files": c.execute("SELECT COUNT(*) FROM files").fetchone()[0],
         "bytes": c.execute("SELECT COALESCE(SUM(size),0) FROM files").fetchone()[0],
         "lab_reports": c.execute("SELECT COUNT(*) FROM lab_reports WHERE status='saved'").fetchone()[0],
+        "dental_visits": c.execute("SELECT COUNT(*) FROM dental_records WHERE kind='visit'").fetchone()[0],
     }
 
 
@@ -2424,7 +2438,7 @@ def stats(request: Request):
     mods: dict[str, int] = {}
     for r in store.conn().execute("SELECT id, blob FROM studies"):
         m = (unseal(master, r["blob"], f"study:{r['id']}").get("modality") or "").upper() or "OT"
-        if m != LAB_MODALITY:
+        if m not in DOC_MODALITIES:
             mods[m] = mods.get(m, 0) + 1
     return {**_counts(), "last_backup_at": iso(last), "modalities": mods}
 
@@ -3883,6 +3897,13 @@ app.router.lifespan_context = lifespan
 from . import labs as _labs  # noqa: E402  (imports this module; keep below every helper it uses)
 
 app.include_router(_labs.router)
+
+
+# =================================================================== DentalVault
+
+from . import dental as _dental  # noqa: E402  (imports this module; keep below every helper it uses)
+
+app.include_router(_dental.router)
 
 
 # =================================================================== static UI
