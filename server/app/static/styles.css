@@ -518,7 +518,10 @@ code{overflow-wrap:anywhere;word-break:break-word}
 .ptabs svg{width:18px;height:18px}
 .ptabs .n{font-size:12px;font-weight:650;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--muted) 14%,transparent)}
 .ptabs a.on .n{background:var(--teal-soft);color:var(--teal)}
-@media (max-width:600px){.ptabs a{flex:1;justify-content:center;padding:10px 8px}}
+@media (max-width:600px){.ptabs{gap:0}.ptabs a{flex:1 0 auto;justify-content:center;padding:10px 6px;gap:5px}.ptabs .n{display:none}
+  /* four tabs on a phone: the "to review" / "due" badge becomes a dot (its text stays for screen readers) */
+  .ptabs .badge{font-size:0;width:8px;height:8px;min-width:0;padding:0;border-radius:50%;background:var(--amber);align-self:flex-start;margin-top:4px}}
+@media (max-width:420px){.ptabs svg{display:none}}
 
 /* ---------- home dashboard */
 .sgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
@@ -632,4 +635,33 @@ code{overflow-wrap:anywhere;word-break:break-word}
   .dv-date{grid-auto-flow:column;justify-content:start;gap:8px;align-items:baseline}
   .dinv{grid-template-columns:minmax(0,1fr)}
   .ddentists{grid-template-columns:minmax(0,1fr)}
+}
+
+/* ---------------------------------------------------------------- VacTrack */
+.vdue{margin:12px 0}
+.vdue ul{list-style:none;margin:0;padding:0 16px 14px;display:grid;gap:10px}
+.vdue li{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.vgroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-top:12px}
+.vgroup{padding:14px 16px;display:grid;gap:8px;align-content:start;border-left:4px solid var(--line)}
+.vgroup.overdue{border-left-color:var(--red)}
+.vgroup.due_soon{border-left-color:var(--amber)}
+.vgroup.scheduled{border-left-color:var(--teal)}
+.vgroup.complete{border-left-color:var(--green)}
+.vg-h{display:flex;justify-content:space-between;align-items:start;gap:10px}
+.vg-h h3{margin:0;font-size:16px}
+.vg-due{margin:0}
+.vdoses{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:14px}
+.vdoses li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:baseline}
+.vdate{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+.vimp{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;flex-wrap:wrap}
+.vfoot{margin:16px 2px 0;max-width:80ch}
+.vrev{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;align-items:start;margin-bottom:6px}
+.vrev:not(:has(.dinv-img)){grid-template-columns:minmax(0,1fr)}
+.vrv input[data-k=vaccine]{min-width:200px;width:100%}
+.vrv input.vmid{width:140px}
+.vrv td .badge{margin:4px 4px 0 0}
+@media (max-width:820px){
+  .vgroups{grid-template-columns:minmax(0,1fr)}
+  .vrev{grid-template-columns:minmax(0,1fr)}
+  .vrev .dinv-img img{max-height:220px}
 }

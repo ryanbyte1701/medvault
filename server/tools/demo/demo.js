@@ -183,6 +183,61 @@ const dentalOut = pid => {
   return { dentists: k("dentist"), visits: k("visit").sort(by), procedures: k("procedure").sort(by), restorations: k("restoration").sort(by), invoices: inv, drafts: [], imports: [], xray_studies: [], docs_study_id: null,
     next_visit: k("visit").map(v => v.next_visit).filter(d => d && d >= today).sort()[0] || null, totals: { billed: sum("total"), insurance: sum("insurance_paid"), patient: sum("patient_due"), paid: sum("paid") } };
 };
+// ---------------------------------------------------------- sample vaccinations (the Vaccines tab of a patient)
+// VAX (catalog and reminder rules from app/vaccinecodes.py) is put in by tools/build_demo.py.
+db.vax = [];
+const VD = (pat, date, vaccine, cvx, o = {}) => db.vax.push({ id: id(), kind: "dose", patient_id: pat.id, status: "saved", created_at: iso(10), updated_at: iso(10), date, vaccine, cvx,
+  groups: VAX.cvx_groups[cvx] || ["other"], ...o });
+VD(jane, "2021-04-08", "COVID-19, Pfizer-BioNTech", "208", { dose_number: "1", manufacturer: "Pfizer", lot: "EW0182", site: "left_arm", route: "im", location: "CVS Pharmacy #4410" });
+VD(jane, "2021-04-29", "COVID-19, Pfizer-BioNTech", "208", { dose_number: "2", manufacturer: "Pfizer", lot: "EW0196", site: "left_arm", route: "im", location: "CVS Pharmacy #4410" });
+VD(jane, "2026-10-06", "COVID-19, Moderna", "312", { manufacturer: "Moderna", lot: "3045218", site: "right_arm", route: "im", location: "Walgreens #9921" });
+VD(jane, "2024-10-14", "Flu (Fluzone)", "150", { manufacturer: "Sanofi Pasteur", lot: "UT8312LA", site: "left_arm", route: "im", location: "Desert Family Medicine", given_by: "Amy Ruiz, RN" });
+VD(jane, "2026-10-06", "Flu (Flucelvax)", "171", { manufacturer: "Seqirus", lot: "AW7731", site: "left_arm", route: "im", location: "Walgreens #9921" });
+VD(jane, "2016-07-21", "Tdap (Boostrix)", "115", { manufacturer: "GSK", lot: "9H2T7", site: "left_arm", route: "im", location: "Desert Family Medicine", given_by: "Dr. Alvarez" });
+VD(jane, "1998-09-01", "Hep B (Engerix-B)", "43", { dose_number: "1", manufacturer: "GSK" });
+VD(jane, "1998-10-01", "Hep B (Engerix-B)", "43", { dose_number: "2", manufacturer: "GSK" });
+VD(jane, "1999-03-02", "Hep B (Engerix-B)", "43", { dose_number: "3", manufacturer: "GSK", series_complete: true });
+VD(jane, "1981-05-10", "MMR", "03", { dose_number: "1" });
+VD(jane, "1985-09-03", "MMR", "03", { dose_number: "2" });
+VD(jane, "2025-07-28", "Hep A (Havrix)", "52", { dose_number: "2", manufacturer: "GSK", lot: "AHAVB977", site: "left_arm", route: "im", location: "Passport Health travel clinic" });
+VD(jane, "2025-01-20", "Hep A (Havrix)", "52", { dose_number: "1", manufacturer: "GSK", lot: "AHAVB914", site: "right_arm", route: "im", location: "Passport Health travel clinic" });
+VD(jane, "2025-01-20", "Typhoid (Typhim Vi)", "101", { manufacturer: "Sanofi Pasteur", lot: "W1B871", site: "left_arm", route: "im", location: "Passport Health travel clinic" });
+VD(mom, "2026-09-29", "Flu, high-dose (Fluzone High-Dose)", "197", { manufacturer: "Sanofi Pasteur", lot: "UJ4471", site: "left_arm", route: "im", location: "Safeway Pharmacy" });
+VD(mom, "2023-11-02", "Shingles (Shingrix)", "187", { dose_number: "1", manufacturer: "GSK", lot: "39K7P", site: "left_arm", route: "im", location: "Safeway Pharmacy" });
+VD(mom, "2024-02-05", "Shingles (Shingrix)", "187", { dose_number: "2", manufacturer: "GSK", lot: "4G2MX", site: "right_arm", route: "im", location: "Safeway Pharmacy" });
+VD(mom, "2024-10-01", "Pneumococcal PCV20", "216", { manufacturer: "Pfizer", lot: "LM4410", site: "right_arm", route: "im", location: "Dr. Huang's office" });
+VD(mom, "2024-09-12", "RSV (Arexvy)", "303", { manufacturer: "GSK", lot: "AB12C", site: "left_arm", route: "im", location: "Safeway Pharmacy" });
+const vaxToday = () => new Date(now).toISOString().slice(0, 10);
+const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+// The same reminder rules as vaccinecodes.next_due / status.
+const vaxNext = (g, ds) => {
+  const dated = ds.filter(d => d.date), last = dated[dated.length - 1];
+  if (!last) return [null, "none"];
+  if (last.next_due && last.next_due > last.date) return [last.next_due, "card"];
+  if (last.series_complete) return [null, "complete"];
+  const r = VAX.code_rules[last.cvx] || VAX.rules[g];
+  if (!r) return [null, "none"];
+  const [y, mo] = last.date.split("-").map(Number);
+  if (r[0] === "seasonal") return [`${(mo >= 7 ? y : y - 1) + 1}-09-01`, "rule"];
+  if (r[0] === "years") return [`${y + r[1]}${last.date.slice(4)}`.replace(/-02-29$/, "-02-28"), "rule"];
+  if (dated.length >= r[1]) return [null, "complete"];
+  const gap = r[2][Math.min(dated.length - 1, r[2].length - 1)];
+  return gap ? [addDays(last.date, gap), "rule"] : [null, "none"];
+};
+const vaxOut = pid => {
+  const doses = db.vax.filter(r => r.patient_id === pid), today = vaxToday(), soon = addDays(today, 30);
+  const order = VAX.info.groups.map(g => g.id), by = {};
+  doses.forEach(d => d.groups.forEach(g => (by[g] = by[g] || []).push(d)));
+  const groups = Object.entries(by).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([g, ds]) => {
+    ds = [...ds].sort((a, b) => a.date.localeCompare(b.date));
+    const [due, how] = vaxNext(g, ds), info = VAX.info.groups.find(x => x.id === g), last = ds[ds.length - 1];
+    const status = due ? (due < today ? "overdue" : due <= soon ? "due_soon" : "scheduled") : how === "complete" ? "complete" : "recorded";
+    return { id: g, label: info.label, rule: info.rule, doses: ds.length, last_date: last.date, last_vaccine: last.vaccine, next_due: due, how, status };
+  });
+  const up = groups.map(g => g.next_due).filter(Boolean).sort();
+  return { doses: [...doses].sort((a, b) => b.date.localeCompare(a.date)), groups, due: groups.filter(g => g.status === "overdue" || g.status === "due_soon"), next_due: up[0] || null,
+    drafts: [], imports: [], docs_study_id: null, today };
+};
 const labReportOut = r => { const { results, ...o } = r; return { ...o, result_count: results.length, flagged_count: results.filter(x => x.flag).length }; };
 const labPoints = pid => db.labs.filter(r => r.patient_id === pid).flatMap(r => r.results).sort((a, b) => a.date.localeCompare(b.date));
 const PANELS = ["Metabolic", "Liver", "Lipids", "CBC", "Diabetes", "Thyroid", "Vitamins", "Other"];
@@ -268,7 +323,8 @@ const counts = pid => {
   const ss = db.studies.filter(s => s.patient_id === pid);
   return { study_count: ss.length, file_count: db.files.filter(f => f.patient_id === pid).length, last_study_date: ss.map(s => s.study_date).filter(Boolean).sort().pop() || null, scan_count: ss.length, last_scan_date: ss.map(s => s.study_date).filter(Boolean).sort().pop() || null,
     lab_report_count: db.labs.filter(r => r.patient_id === pid).length, lab_draft_count: 0,
-    dental_visit_count: db.dental.filter(r => r.patient_id === pid && r.kind === "visit").length, dental_draft_count: 0 };
+    dental_visit_count: db.dental.filter(r => r.patient_id === pid && r.kind === "visit").length, dental_draft_count: 0,
+    vaccine_dose_count: db.vax.filter(r => r.patient_id === pid).length, vaccine_draft_count: 0, vaccine_due_count: vaxOut(pid).due.length };
 };
 const studyOut = s => ({ ...s, file_count: db.files.filter(f => f.study_id === s.id).length });
 const need = () => { if (!state.authed) err(401, "Not signed in", "unauthenticated"); if (!state.unlocked) err(423, "Vault is locked", "locked"); };
@@ -318,7 +374,7 @@ async function req(method, path, body) {
   if ((m = url.match(/^\/api\/patients\/([^/]+)$/))) {
     const p = findP(m[1]);
     if (method === "PUT") { Object.assign(p, Object.fromEntries(Object.entries(body).map(([k, v]) => [k, v || null]))); if (!p.name) err(400, "Patient name is required"); }
-    if (method === "DELETE") { db.patients = db.patients.filter(x => x !== p); db.dental = db.dental.filter(r => r.patient_id !== p.id); db.studies = db.studies.filter(s => s.patient_id !== p.id); db.files = db.files.filter(f => f.patient_id !== p.id); db.labs = db.labs.filter(r => r.patient_id !== p.id); return { ok: true }; }
+    if (method === "DELETE") { db.patients = db.patients.filter(x => x !== p); db.dental = db.dental.filter(r => r.patient_id !== p.id); db.vax = db.vax.filter(r => r.patient_id !== p.id); db.studies = db.studies.filter(s => s.patient_id !== p.id); db.files = db.files.filter(f => f.patient_id !== p.id); db.labs = db.labs.filter(r => r.patient_id !== p.id); return { ok: true }; }
     return { ...p, ...counts(p.id) };
   }
   if (url === "/api/labs/recent") {
@@ -327,6 +383,10 @@ async function req(method, path, body) {
       flagged: r.results.filter(x => x.flag).slice(0, 4).map(x => ({ name: x.name, flag: x.flag })) }));
   }
   if (url === "/api/dental/info") return DINFO;
+  if (url === "/api/vaccines/info") return VAX.info;
+  if ((m = url.match(/^\/api\/patients\/([^/]+)\/vaccines$/))) { findP(m[1]); return vaxOut(m[1]); }
+  if ((m = url.match(/^\/api\/patients\/([^/]+)\/vaccines\/dose$/)) && method === "POST") err(400, "Adding vaccinations is off in this preview");
+  if ((m = url.match(/^\/api\/vaccines\/([^/]+)$/))) { const r = db.vax.find(x => x.id === m[1]) || err(404, "Vaccination record not found"); if (method !== "GET") err(400, "Editing is off in this preview"); return r; }
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/dental$/))) { findP(m[1]); return dentalOut(m[1]); }
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/dental\/[a-z]+$/)) && method === "POST") err(400, "Adding dental records is off in this preview");
   if ((m = url.match(/^\/api\/dental\/([^/]+)$/))) { const r = db.dental.find(x => x.id === m[1]) || err(404, "Dental record not found"); if (method !== "GET") err(400, "Editing is off in this preview"); return r; }
@@ -421,6 +481,7 @@ async function upload(path, form, onProgress) {
   if (url === "/api/setup/restore") { state.setup = state.authed = state.unlocked = true; return { patients: db.patients.length, files: db.files.length }; }
   if (url === "/api/backups/restore") { if (form.get("confirm") !== "REPLACE") err(400, "Type REPLACE to confirm restoring over current data"); await wait(800); return { patients: db.patients.length, files: db.files.length }; }
   need();
+  if (/\/vaccines\/import$/.test(url)) err(400, "Reading vaccine cards and records needs the real server. This preview shows sample records only.");
   if (/\/dental\/(import|invoices\/scan)$/.test(url)) err(400, "Reading dental records and invoices needs the real server. This preview shows sample records only.");
   if (/\/labs\/upload$/.test(url)) err(400, "Reading lab reports needs the real server. This preview shows sample results only.");
   let m, pid, sid = null;

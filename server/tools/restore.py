@@ -18,6 +18,7 @@ Output:
           IM000001.dcm ...
         lab-results.csv             # LabsVault values, one row per result
         dental.json                 # DentalVault: dentists, visits, procedures, restorations, invoices
+        vaccinations.json           # VacTrack: every dose (vaccine, date, lot, who gave it, next due)
 Add --vault-only to just extract the encrypted vault (to import into a new
 MedVault via setup > Restore instead).
 """
@@ -146,6 +147,21 @@ def dental_records(db, mk: bytes, pid: str, failed: list) -> dict:
     return out
 
 
+def vaccinations(db, mk: bytes, pid: str, failed: list) -> list[dict]:
+    """VacTrack doses of one patient, oldest first (saved ones only)."""
+    try:
+        rows = db.execute("SELECT * FROM vaccine_records WHERE patient_id=? AND kind='dose' AND status='saved'", (pid,)).fetchall()
+    except sqlite3.OperationalError:
+        return []  # made before VacTrack existed
+    out = []
+    for r in rows:
+        try:
+            out.append({"id": r["id"], **crypto.open_json(mk, r["blob"], f"vaccine:{r['id']}")})
+        except crypto.CryptoError as exc:
+            failed.append(f"vaccination {r['id']}: {exc}")
+    return sorted(out, key=lambda d: d.get("date") or "")
+
+
 def export(mk: bytes, work: Path, out: Path) -> int:
     db = sqlite3.connect(work / "scanvault.db")
     db.row_factory = sqlite3.Row
@@ -202,6 +218,11 @@ def export(mk: bytes, work: Path, out: Path) -> int:
                 prec["dental"] = dental
                 pdir.mkdir(parents=True, exist_ok=True)
                 (pdir / "dental.json").write_text(json.dumps(dental, indent=2))
+            vax = vaccinations(db, mk, p["id"], failed)
+            if vax:
+                prec["vaccinations"] = vax
+                pdir.mkdir(parents=True, exist_ok=True)
+                (pdir / "vaccinations.json").write_text(json.dumps(vax, indent=2))
             index.append(prec)
         export_activity(mk, db, out)
     finally:
