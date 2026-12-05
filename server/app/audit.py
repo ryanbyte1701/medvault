@@ -135,6 +135,14 @@ LABELS = {
         "dentist": "a dentist", "visit": "a dental visit", "procedure": "a dental procedure",
         "restoration": "a filling, crown or other restoration", "invoice": "a dental invoice",
     }.items() for a, verb in (("create", "Added"), ("update", "Edited"), ("delete", "Deleted"))},
+    "vaccine.view": "Viewed vaccination records",
+    "vaccine.import": "Uploaded vaccination records",
+    "vaccine.import_save": "Saved imported vaccination records",
+    "vaccine.import_delete": "Discarded an upload of vaccination records",
+    "vaccine.dose_create": "Added a vaccination",
+    "vaccine.dose_update": "Edited a vaccination",
+    "vaccine.dose_delete": "Deleted a vaccination",
+    "vaccine.export": "Exported vaccination records",
     "activity.export": "Exported the activity log",
     "activity.verify": "Checked the activity log",
 }
@@ -152,6 +160,7 @@ CATEGORIES = {
     "ai": "AI",
     "lab": "Labs",
     "dental": "Dental",
+    "vaccine": "Vaccines",
 }
 
 

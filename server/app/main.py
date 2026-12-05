@@ -1155,7 +1155,7 @@ def _rekey(old: bytes, passphrase: str) -> bytes:
             fsync_dir(store.dir)
             c.execute("BEGIN IMMEDIATE")
             try:
-                for t, ctx in (("patients", "patient"), ("studies", "study"), ("lab_reports", "labreport"), ("lab_results", "labresult"), ("dental_records", "dental")):
+                for t, ctx in (("patients", "patient"), ("studies", "study"), ("lab_reports", "labreport"), ("lab_results", "labresult"), ("dental_records", "dental"), ("vaccine_records", "vaccine")):
                     for r in c.execute(f"SELECT id, blob FROM {t}").fetchall():
                         d = unseal(old, r["blob"], f"{ctx}:{r['id']}")
                         c.execute(f"UPDATE {t} SET blob=? WHERE id=?", (seal(new, d, f"{ctx}:{r['id']}"), r["id"]))
@@ -1260,14 +1260,17 @@ def _patient_out(row, master: bytes, counts: dict | None = None) -> dict:
 
 def _empty_counts() -> dict:
     return {"study_count": 0, "scan_count": 0, "file_count": 0, "last_study_date": None, "last_scan_date": None, "lab_report_count": 0, "lab_draft_count": 0,
-            "dental_visit_count": 0, "dental_record_count": 0, "dental_draft_count": 0}
+            "dental_visit_count": 0, "dental_record_count": 0, "dental_draft_count": 0,
+            "vaccine_dose_count": 0, "vaccine_draft_count": 0, "vaccine_due_count": 0}
 
 
 # Modality of the study a lab report's PDF is filed in (see labs.py).
 LAB_MODALITY = "LAB"
 # Modality of the study dental exports and invoices are filed in (see dental.py).
 DENTAL_MODALITY = "DENTAL"
-DOC_MODALITIES = (LAB_MODALITY, DENTAL_MODALITY)
+# Modality of the study vaccination cards and exports are filed in (see vaccines.py).
+VACCINE_MODALITY = "VACCINE"
+DOC_MODALITIES = (LAB_MODALITY, DENTAL_MODALITY, VACCINE_MODALITY)
 
 
 def _changed(old: dict, new: dict) -> list[str]:
@@ -1300,8 +1303,9 @@ def _patient_counts(master: bytes) -> dict:
         d = unseal(master, r["blob"], f"study:{r['id']}")
         sd = d.get("study_date")
         e = entry(r["patient_id"])
-        # Lab report PDFs are filed in a "LAB" study and dental records in a
-        # "DENTAL" one; they show under Labs and Dental, not Scans.
+        # Lab report PDFs are filed in a "LAB" study, dental records in a
+        # "DENTAL" one and vaccine cards in a "VACCINE" one; they show under
+        # Labs, Dental and Vaccines, not Scans.
         if d.get("modality") not in DOC_MODALITIES:
             e["scan_count"] += 1
             if sd and (not e["last_scan_date"] or sd > e["last_scan_date"]):
@@ -1318,6 +1322,16 @@ def _patient_counts(master: bytes) -> dict:
             e["dental_record_count"] += r["n"]
             if r["kind"] == "visit":
                 e["dental_visit_count"] += r["n"]
+    for r in c.execute("SELECT patient_id, kind, status, COUNT(*) n FROM vaccine_records GROUP BY patient_id, kind, status"):
+        e = entry(r["patient_id"])
+        if r["status"] == "draft":
+            e["vaccine_draft_count"] += r["n"]
+        elif r["kind"] == "dose":
+            e["vaccine_dose_count"] += r["n"]
+    from . import vaccines  # noqa: PLC0415  (imports this module)
+
+    for pid, n in vaccines.due_counts(master).items():
+        entry(pid)["vaccine_due_count"] = n
     return out
 
 
@@ -2427,6 +2441,7 @@ def _counts() -> dict:
         "bytes": c.execute("SELECT COALESCE(SUM(size),0) FROM files").fetchone()[0],
         "lab_reports": c.execute("SELECT COUNT(*) FROM lab_reports WHERE status='saved'").fetchone()[0],
         "dental_visits": c.execute("SELECT COUNT(*) FROM dental_records WHERE kind='visit'").fetchone()[0],
+        "vaccine_doses": c.execute("SELECT COUNT(*) FROM vaccine_records WHERE kind='dose' AND status='saved'").fetchone()[0],
     }
 
 
@@ -3904,6 +3919,13 @@ app.include_router(_labs.router)
 from . import dental as _dental  # noqa: E402  (imports this module; keep below every helper it uses)
 
 app.include_router(_dental.router)
+
+
+# =================================================================== VacTrack
+
+from . import vaccines as _vaccines  # noqa: E402  (imports this module; keep below every helper it uses)
+
+app.include_router(_vaccines.router)
 
 
 # =================================================================== static UI

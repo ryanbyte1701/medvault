@@ -35,6 +35,13 @@ a USB disk.
   open in the viewer. Scan or photograph an invoice and the date, amounts and
   lines are read for you. You check everything before it is saved. See
   [DentalVault](#dentalvault).
+- **VacTrack (vaccinations)**: a Vaccines tab in each patient record with every
+  dose (vaccine, dose number, date, lot, manufacturer, site, who gave it and
+  where) and when the next one is due. Take a photo of a vaccine card or upload
+  a registry printout, a SMART Health Card (the file, or the QR code on the
+  card), FHIR JSON, C-CDA XML, HL7 or CSV, and MedVault reads it for you to
+  check. Overdue and upcoming vaccines show on the tab and the home page. See
+  [VacTrack](#vactrack).
 - **Compare side by side**: put two studies of the same patient next to each
   other (prior on the left, current on the right). Suggested matches come first:
   same type of scan and body part, closest in time. Zoom, pan, window/level,
@@ -137,6 +144,44 @@ Open a patient and choose the **Dental** tab.
 <tr>
 <td width="50%"><img src="docs/screenshots/dental-import-review.png" alt="Reviewing procedures read from a dentist's ZIP export"><br><sub><b>Upload from dentist.</b> A ZIP export unpacked and read, ready to check.</sub></td>
 <td width="50%"><img src="docs/screenshots/dental-invoice.png" alt="Reviewing a scanned dental invoice"><br><sub><b>Scan invoice.</b> Date, amounts and lines read from a statement.</sub></td>
+</tr>
+</table>
+
+## VacTrack
+
+Open a patient and choose the **Vaccines** tab.
+
+- **Upload records** (or **Photo of a card** on a phone) takes one or more files.
+  ZIPs are unpacked with the same limits as dental exports. What is read:
+
+  | File | What MedVault reads |
+  | --- | --- |
+  | Photo or PDF of a vaccine card or registry printout | Each row with a vaccine name (generic or brand: Comirnaty, Spikevax, Fluzone, Boostrix, Shingrix, Prevnar 20, Gardasil 9, Arexvy…) and a date: dose number, lot, manufacturer and the clinic or pharmacy; a "next dose due" line; patient name and date of birth (to warn if it is someone else). Rows under a "Recommended" or forecast heading are left out. Photos and scans go through Tesseract OCR on the server; handwriting reads poorly, so check every row. |
+  | SMART Health Card | A `.smart-health-card` file, or the `shc:/` QR code on a state or pharmacy card. The web app reads the QR code in the browser where it can (BarcodeDetector) and sends only its text. The issuer is shown; the signature is not checked, because that would tell the issuer about the lookup. |
+  | JSON | FHIR R4 Immunization resources (Bundle, list or one): CVX code, date, lot, manufacturer, site, route, performer, dose number. Not-done entries are left out. |
+  | XML | C-CDA / CCD immunizations (CVX-coded `substanceAdministration`); planned ones are left out. DOCTYPE and entities are refused. |
+  | HL7 v2 | VXU / RSP messages from immunization registries (RXA and RXR segments). |
+  | CSV / TSV | Columns matched by name (Vaccine, Date Given, Dose, Lot Number, Manufacturer, Site, Route, Given By, Location, Next Due, CVX). |
+
+  The review screen lists every dose found; untick, edit or add rows. Doses
+  already on file (same date and vaccine group) are unticked and skipped, so the
+  same card can be uploaded twice. Combination vaccines count for each disease
+  they cover (Pediarix counts for DTaP, hepatitis B and polio).
+- **Next due** comes from the date written on the card when there is one,
+  otherwise from a simple adult rule: flu and COVID-19 each fall, a tetanus
+  booster every 10 years, and the remaining doses of Shingrix, hepatitis A,
+  hepatitis B and Jynneos. Childhood vaccines depend on age, so only dates from
+  the card are used for them. "No more reminders" on a dose stops a reminder.
+  These are reminders, not medical advice.
+- Everything can also be added and edited by hand. **Export CSV** downloads every
+  dose. The originals are kept, encrypted, in a "Vaccination records" study of
+  the patient, and all vaccination data is part of backups, key changes and
+  `tools/restore.py` (which writes `vaccinations.json` per patient).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/vaccines.png" alt="Vaccines tab with a tetanus booster overdue and doses grouped by vaccine"><br><sub><b>VacTrack.</b> Doses by vaccine, what is due, lots and where each was given.</sub></td>
+<td width="50%"><img src="docs/screenshots/vaccines-review.png" alt="Reviewing doses read from a vaccine card"><br><sub><b>Upload records.</b> A vaccine card read, ready to check.</sub></td>
 </tr>
 </table>
 
@@ -654,6 +699,12 @@ https entries match scheme, host and port exactly.
 | POST/PUT/DELETE | `/api/sso/providers[/{id}]` | `{preset, name, issuer?, fields?, client_id, client_secret?, scopes?, enabled?}` |
 | PUT | `/api/sso/settings` | `{local_login: bool}` |
 | DELETE | `/api/sso/identities/{id}` | unlink |
+| GET | `/api/vaccines/info` | VacTrack: OCR available?, vaccine groups with reminder rules, vaccine names, CVX codes, sites, routes |
+| GET | `/api/patients/{id}/vaccines` | `{doses, groups: [{id, label, doses, last_date, next_due, how, status}], due, next_due, drafts, imports}` |
+| POST | `/api/patients/{id}/vaccines/import` | multipart `file` (repeatable) and/or `qr` (SMART Health Card QR text) → draft with `doses`, `warnings` |
+| POST | `/api/patients/{id}/vaccines/dose` | `{vaccine, date, cvx?, groups?, dose_number?, lot?, manufacturer?, site?, route?, given_by?, location?, next_due?, series_complete?, notes?}` |
+| GET/PUT/DELETE | `/api/vaccines/{id}` | a dose, or a draft import (PUT `{doses, save: true}` saves it) |
+| GET | `/api/patients/{id}/vaccines/export.csv` | every saved dose |
 | GET | `/api/labs/info` | LabsVault: OCR available?, known labs, analyte catalog (`key`, `name`, `loinc`, `panel`) |
 | POST | `/api/patients/{id}/labs/upload` | multipart `file` (one PDF or photo) → draft report with parsed `rows`, `warnings` |
 | GET/POST | `/api/patients/{id}/labs/reports` | list / create a hand-entered report `{lab?, collected?, rows?, save?}` |
