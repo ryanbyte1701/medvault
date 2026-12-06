@@ -143,6 +143,7 @@ LABELS = {
     "vaccine.dose_update": "Edited a vaccination",
     "vaccine.dose_delete": "Deleted a vaccination",
     "vaccine.export": "Exported vaccination records",
+    "vaccine.settings": "Changed the default vaccine schedule",
     "activity.export": "Exported the activity log",
     "activity.verify": "Checked the activity log",
 }

@@ -1,7 +1,8 @@
 """VacTrack's vaccine catalog: groups (what a dose protects against), CVX codes
 (CDC's vaccine code set, used by FHIR, C-CDA, HL7 v2 and SMART Health Cards),
 brand names as they are written on cards and registry printouts, and the
-simple reminder rules used to suggest when the next dose is due.
+reminder logic that applies a recommendation schedule (vaccineschedules.py:
+US CDC, Germany, France, UK, Europe general) to a patient's doses.
 
 The reminders are deliberately simple and always editable: a date written on
 the card (or typed in) wins over the rule, and the screen says that a doctor or
@@ -12,6 +13,8 @@ from __future__ import annotations
 
 import re
 from datetime import date, timedelta
+
+from . import vaccineschedules as vs
 
 # id: (label, CVX codes). A combination vaccine's code is listed in every group
 # it covers (Pediarix counts for DTaP, hepatitis B and polio).
@@ -149,24 +152,11 @@ SITES = {"left_arm": "Left arm", "right_arm": "Right arm", "left_thigh": "Left t
          "right_buttock": "Right buttock", "nose": "Nose", "mouth": "Mouth", "other": "Other"}
 ROUTES = {"im": "Injection into muscle (IM)", "sc": "Under the skin (SC)", "id": "Into the skin (ID)", "oral": "By mouth", "nasal": "Nasal spray", "other": "Other"}
 
-# Reminder rules. seasonal: once each fall. years: N years after the last dose.
-# series: N doses, the gap before each next dose in days; nothing after the last.
-RULES: dict[str, tuple] = {
-    "flu": ("seasonal",),
-    "covid": ("seasonal",),
-    "tetanus": ("years", 10),
-    "zoster": ("series", 2, (60,)),
-    "hepa": ("series", 2, (180,)),
-    "hepb": ("series", 3, (28, 140)),
-    "mpox": ("series", 2, (28,)),
-}
-# A specific product changes the rule (Heplisav-B is two doses; Zostavax was one).
-CODE_RULES: dict[str, tuple] = {"189": ("series", 2, (28,)), "121": ("series", 1, ()), "206": ("series", 2, (28,)), "104": ("series", 3, (28, 150))}
-
-RULE_TEXT = {
-    "flu": "Every fall", "covid": "Usually once a season; ask your doctor", "tetanus": "Booster every 10 years",
-    "zoster": "2 doses, 2 to 6 months apart", "hepa": "2 doses, 6 months apart", "hepb": "Usually 3 doses (Heplisav-B: 2)", "mpox": "2 doses, 4 weeks apart",
-}
+# Reminder rules live in vaccineschedules.py, one set per country's
+# recommendations; RULES and RULE_TEXT are the default schedule's (US CDC).
+CODE_RULES = vs.CODE_RULES
+RULES: dict[str, dict] = vs.SCHEDULES[vs.DEFAULT]["rules"]
+RULE_TEXT = {g: r.get("text") for g, r in RULES.items()}
 
 _CVX_GROUPS: dict[str, list[str]] = {}
 for _g, (_l, _codes) in GROUPS.items():
@@ -257,17 +247,58 @@ def catalog() -> list[dict]:
     return out
 
 
-def group_list() -> list[dict]:
-    return [{"id": k, "label": v[0], "rule": RULE_TEXT.get(k)} for k, v in GROUPS.items()]
+def group_list(schedule: str | None = None) -> list[dict]:
+    rules = vs.get(schedule)["rules"]
+    return [{"id": k, "label": v[0], "rule": (rules.get(k) or {}).get("text")} for k, v in GROUPS.items()]
 
 
 def _season_start(d: date) -> int:
     return d.year if d.month >= 7 else d.year - 1
 
 
-def next_due(group: str, doses: list[dict]) -> tuple[str | None, str]:
+def _add_years(d: date, n: int) -> date:
+    try:
+        return d.replace(year=d.year + n)
+    except ValueError:  # 29 February
+        return d.replace(year=d.year + n, day=28)
+
+
+def age_on(dob: str | None, on: str) -> int | None:
+    """Whole years old on a date, or None without a (valid) date of birth."""
+    try:
+        b, d = date.fromisoformat(dob or ""), date.fromisoformat(on)
+    except ValueError:
+        return None
+    return d.year - b.year - ((d.month, d.day) < (b.month, b.day))
+
+
+def _at_ages(rule: dict, last: date, dob: str | None) -> date:
+    """Next booster under a fixed-ages rule (France: 25, 45, 65, then every 10
+    years): the next of those birthdays at least 5 years after the last dose,
+    but no more than 20 years after it (the gap between the fixed ages), and
+    every `years` years past the last fixed age. Without a date of birth:
+    `years` after the last dose."""
+    every = rule.get("years") or 10
+    ages = rule.get("ages") or []
+    try:
+        b = date.fromisoformat(dob or "")
+    except ValueError:
+        return _add_years(last, every)
+    if not ages or last >= _add_years(b, ages[-1]) - timedelta(days=5 * 365):
+        start = _add_years(b, ages[-1]) if ages else last
+        when = start
+        while when < _add_years(last, 5):
+            when = _add_years(when, every)
+        return min(when, _add_years(last, every)) if last >= start else when
+    soon = _add_years(last, 5)
+    when = next((_add_years(b, a) for a in ages if _add_years(b, a) >= soon), _add_years(b, ages[-1]))
+    return min(when, _add_years(last, 20))
+
+
+def next_due(group: str, doses: list[dict], schedule: str | None = None, dob: str | None = None) -> tuple[str | None, str]:
     """(next due date or None, how it was decided) for one group's doses,
-    oldest first. How: card | rule | complete | none."""
+    oldest first, under a recommendation schedule (default US CDC). How:
+    card | rule | complete | none."""
     dated = [d for d in doses if d.get("date")]
     if not dated:
         return None, "none"
@@ -276,18 +307,23 @@ def next_due(group: str, doses: list[dict]) -> tuple[str | None, str]:
         return last["next_due"], "card"
     if last.get("series_complete"):
         return None, "complete"
-    rule = CODE_RULES.get(norm_cvx(last.get("cvx")) or "") or RULES.get(group)
-    if not rule:
+    sch = vs.get(schedule)
+    rule = sch["rules"].get(group)
+    if rule and sch["id"] != "card":
+        rule = CODE_RULES.get(norm_cvx(last.get("cvx")) or "") or rule
+    if not rule or rule["kind"] == "none":
         return None, "none"
     ld = date.fromisoformat(last["date"])
-    if rule[0] == "seasonal":
-        return date(_season_start(ld) + 1, 9, 1).isoformat(), "rule"
-    if rule[0] == "years":
-        try:
-            return ld.replace(year=ld.year + rule[1]).isoformat(), "rule"
-        except ValueError:  # 29 February
-            return ld.replace(year=ld.year + rule[1], day=28).isoformat(), "rule"
-    n, gaps = rule[1], rule[2]
+    kind = rule["kind"]
+    if kind == "seasonal":
+        return date(_season_start(ld) + 1, sch.get("season_month") or 9, 1).isoformat(), "rule"
+    if kind == "years":
+        return _add_years(ld, rule["years"]).isoformat(), "rule"
+    if kind == "ages":
+        return _at_ages(rule, ld, dob).isoformat(), "rule"
+    if kind == "once":
+        return None, "complete"
+    n, gaps = rule["doses"], rule.get("gaps") or []
     if len(dated) >= n:
         return None, "complete"
     gap = gaps[min(len(dated) - 1, len(gaps) - 1)] if gaps else None
@@ -305,9 +341,10 @@ def status(due: str | None, how: str, today: str) -> str:
     return "complete" if how == "complete" else "recorded"
 
 
-def summarize(doses: list[dict], today: str) -> list[dict]:
+def summarize(doses: list[dict], today: str, schedule: str | None = None, dob: str | None = None) -> list[dict]:
     """Per group: dose count, last dose, next due and status. doses need
     date, groups, next_due, series_complete, cvx."""
+    rules = vs.get(schedule)["rules"]
     by: dict[str, list[dict]] = {}
     for d in doses:
         for g in d.get("groups") or ["other"]:
@@ -316,8 +353,27 @@ def summarize(doses: list[dict], today: str) -> list[dict]:
     order = list(GROUPS)
     for g, ds in sorted(by.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99):
         ds = sorted(ds, key=lambda d: d.get("date") or "")
-        due, how = next_due(g, ds)
+        due, how = next_due(g, ds, schedule, dob)
         last = next((d for d in reversed(ds) if d.get("date")), None)
-        out.append({"id": g, "label": GROUPS.get(g, (g,))[0], "rule": RULE_TEXT.get(g), "doses": len(ds), "last_date": last.get("date") if last else None,
+        out.append({"id": g, "label": GROUPS.get(g, (g,))[0], "rule": (rules.get(g) or {}).get("text"), "doses": len(ds), "last_date": last.get("date") if last else None,
                     "last_vaccine": last.get("vaccine") if last else None, "next_due": due, "how": how, "status": status(due, how, today)})
     return out
+
+
+def recommended(doses: list[dict], today: str, schedule: str | None = None, dob: str | None = None) -> list[dict]:
+    """Vaccines the schedule recommends at this age with nothing on record.
+    Needs a date of birth. Shown as suggestions, never counted as due: a
+    missing record isn't a missing vaccination."""
+    age = age_on(dob, today)
+    if age is None:
+        return []
+    have = {g for d in doses for g in (d.get("groups") or [])}
+    out = []
+    for g, r in vs.get(schedule)["rules"].items():
+        lo, hi = r.get("from"), r.get("to")
+        if lo is None or g in have or age < lo or (hi is not None and age > hi):
+            continue
+        out.append({"id": g, "label": GROUPS.get(g, (g,))[0], "rule": r.get("text"), "doses": 0, "last_date": None, "last_vaccine": None,
+                    "next_due": None, "how": "schedule", "status": "suggested"})
+    order = list(GROUPS)
+    return sorted(out, key=lambda x: order.index(x["id"]) if x["id"] in order else 99)
