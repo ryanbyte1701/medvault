@@ -1250,6 +1250,7 @@ def _patient_out(row, master: bytes, counts: dict | None = None) -> dict:
         "mrn": d.get("mrn"),
         "sex": d.get("sex"),
         "notes": d.get("notes"),
+        "vaccine_schedule": d.get("vaccine_schedule"),
         "created_at": iso(row["created_at"]),
         "updated_at": iso(row["updated_at"]),
     }
@@ -1285,6 +1286,14 @@ def _patient_fields(j: dict, existing: dict | None = None) -> dict:
             d[k] = _str(j[k], 5000 if k == "notes" else 200)
     if "date_of_birth" in j:
         d["date_of_birth"] = _valid_date(d.get("date_of_birth"), "Date of birth")
+    if "vaccine_schedule" in j:
+        # Whose vaccine recommendations drive this patient's reminders; None: the vault default.
+        from . import vaccineschedules  # noqa: PLC0415
+
+        v = j["vaccine_schedule"] or None
+        if v is not None and not vaccineschedules.valid(v):
+            raise ApiError(400, "Unknown vaccine schedule")
+        d["vaccine_schedule"] = v
     if not d.get("name"):
         raise ApiError(400, "Patient name is required")
     return d

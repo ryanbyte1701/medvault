@@ -13,6 +13,13 @@ const STATUS = {
   overdue: ["err", "Overdue"], due_soon: ["warn", "Due soon"], scheduled: ["gray", "Scheduled"], complete: ["ok", "Complete"], recorded: ["gray", "On record"],
 };
 const badge = g => { const [cls, txt] = STATUS[g.status] || STATUS.recorded; return `<span class="badge ${cls}">${txt}</span>`; };
+// Whose recommendations drive the reminders: the patient's own pick, or the vault default (Settings).
+const schedLabel = (inf, id) => (inf.schedules.find(s => s.id === id) || { label: id }).label;
+const schedOptions = (inf, cur) => `<option value="" ${cur.own ? "" : "selected"}>Default: ${esc(schedLabel(inf, inf.default_schedule))}</option>${inf.schedules.map(s => `<option value="${esc(s.id)}" ${cur.own && s.id === cur.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}`;
+const footText = sc => `${sc.id === "card"
+  ? "Reminders use only the next-due dates written on cards or typed in."
+  : `Reminders use the next-due date on the card when there is one, otherwise the adult recommendations of ${esc(sc.label)}.`} Childhood vaccines follow age in months, so only dates from the card are used for them. Your doctor or pharmacist decides what you need.${(sc.sources || []).length
+  ? ` Sources: ${sc.sources.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a>`).join("; ")}.` : ""}`;
 const groupLabel = (inf, id) => (inf.groups.find(g => g.id === id) || { label: id }).label;
 const dueText = g => g.next_due ? `${g.status === "overdue" ? "Was due" : "Next due"} <b>${esc(fmtDate(g.next_due))}</b>${g.how === "card" ? ` <span class="small muted">(from the card)</span>` : ""}` : g.status === "complete" ? "Series complete" : "";
 
@@ -36,12 +43,18 @@ async function viewVaccines(pid) {
   <div id="vprog"></div>
   ${d.drafts.length ? `<div class="note warnnote">${I.warn}<div><b>${d.drafts.length} ${d.drafts.length === 1 ? "upload is" : "uploads are"} waiting for your review.</b> Nothing from ${d.drafts.length === 1 ? "it" : "them"} is in the record until you check and save.
     <div class="row" style="margin-top:8px">${d.drafts.map(x => `<button class="btn sm" data-draft="${esc(x.id)}">Review ${esc((x.filenames || [])[0] || "upload")}${(x.filenames || []).length > 1 ? ` +${x.filenames.length - 1}` : ""}</button>`).join("")}</div></div></div>` : ""}
+  <div class="vsched"><label class="f">Follow vaccine recommendations from<select id="vsch">${schedOptions(inf, d.schedule)}</select></label>
+    <p class="small muted">${esc(d.schedule.note || "")}${d.age == null && d.schedule.id !== "card" ? " Add a date of birth to see what is recommended at this age." : ""}</p></div>
   ${d.due.length ? `<div class="card vdue"><div class="side-h"><h3>Due now</h3><span class="badge warn">${d.due.length}</span></div>
     <ul>${d.due.map(g => `<li><div><b>${esc(g.label)}</b> ${badge(g)}<div class="small muted">${dueText(g)}${g.last_date ? ` · last dose ${esc(fmtDate(g.last_date))}` : ""}${g.rule ? ` · ${esc(g.rule)}` : ""}</div></div>
       <button class="btn sm" data-record="${esc(g.id)}">${I.plus} Record dose</button></li>`).join("")}</ul></div>` : ""}
+  ${(d.recommended || []).length ? `<div class="card vdue vrec"><div class="side-h"><h3>Recommended at ${esc(d.age)} <span class="small muted">(${esc(d.schedule.short)})</span></h3><span class="badge gray">${d.recommended.length}</span></div>
+    <p class="small muted">Nothing is on record for these. If one was given, add the dose so reminders can follow it.</p>
+    <ul>${d.recommended.map(g => `<li><div><b>${esc(g.label)}</b><div class="small muted">${esc(g.rule || "")}</div></div>
+      <button class="btn sm" data-record="${esc(g.id)}">${I.plus} Record dose</button></li>`).join("")}</ul></div>` : ""}
   <div class="seg dsub" role="tablist" aria-label="Vaccinations">${subs.map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${k === sub}" class="${k === sub ? "on" : ""}" data-sub="${k}">${esc(l)} <span class="n">${n}</span></button>`).join("")}</div>
   <div id="vsubpanel">${{ groups: groupsView, doses: dosesView, files: filesView }[sub](d, inf)}</div>
-  <p class="small muted vfoot">Reminders use the next-due date on the card when there is one, otherwise a common adult schedule (flu every fall, a tetanus booster every 10 years, the second dose of a two-dose series). Childhood vaccines follow age, so only dates from the card are used for them. Your doctor or pharmacist decides what you need.</p></div>`;
+  <p class="small muted vfoot">${footText(d.schedule)}</p></div>`;
   wirePatientHead(p);
   const refresh = () => viewVaccines(pid).catch(handleErr);
   const ctx = { pid, p, d, inf, refresh };
@@ -54,6 +67,10 @@ async function viewVaccines(pid) {
   $$("[data-draft]").forEach(b => b.onclick = async () => { try { review(ctx, await API.req("GET", `/api/vaccines/${b.dataset.draft}`)); } catch (e) { handleErr(e); } });
   const byId = Object.fromEntries(d.doses.map(x => [x.id, x]));
   $$("[data-edit]").forEach(b => b.onclick = () => doseForm(ctx, byId[b.dataset.edit]));
+  $("#vsch").onchange = async e => {
+    const v = e.target.value || null;
+    try { await API.req("PUT", `/api/patients/${pid}`, { vaccine_schedule: v }); toast(`Reminders now follow ${schedLabel(inf, v || inf.default_schedule)}`); refresh(); } catch (er) { handleErr(er); }
+  };
   $$("[data-record]").forEach(b => b.onclick = () => {
     const g = d.groups.find(x => x.id === b.dataset.record);
     doseForm(ctx, null, { vaccine: g && g.last_vaccine, groups: [b.dataset.record], date: new Date().toISOString().slice(0, 10) });

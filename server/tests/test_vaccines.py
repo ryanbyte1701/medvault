@@ -298,3 +298,78 @@ def test_vaccine_actions_reach_the_activity_log(vault, monkeypatch):
     from app import audit
 
     assert audit.label("vaccine.dose_create") == "Added a vaccination"
+
+
+# ------------------------------------------------------------------ recommendation schedules
+
+
+def test_schedules_change_the_reminders():
+    from app import vaccineschedules as vs
+
+    flu = [{"date": "2025-10-04"}]
+    # Flu: each fall, from September in the US and October in Europe.
+    assert vc.next_due("flu", flu) == vc.next_due("flu", flu, "us_cdc") == ("2026-09-01", "rule")
+    assert vc.next_due("flu", flu, "de_stiko") == vc.next_due("flu", flu, "uk_nhs") == ("2026-10-01", "rule")
+    # Tetanus: every 10 years (US, Germany), fixed ages in France, no routine adult boosters in the UK.
+    td = [{"date": "2016-08-15"}]
+    assert vc.next_due("tetanus", td, "de_stiko") == ("2026-08-15", "rule")
+    assert vc.next_due("tetanus", td, "uk_nhs") == (None, "none")
+    assert vc.next_due("tetanus", td, "fr", "1980-04-02") == ("2025-04-02", "rule")  # the 45th birthday
+    assert vc.next_due("tetanus", [{"date": "2046-01-01"}], "fr", "1980-04-02") == ("2055-04-02", "rule")  # 65, then every 10 years
+    assert vc.next_due("tetanus", [{"date": "2000-01-01"}], "fr", "1980-04-02") == ("2005-04-02", "rule")  # 25
+    assert vc.next_due("tetanus", td, "fr") == ("2026-08-15", "rule")  # no date of birth: 10 years
+    # One-dose vaccines are complete once given; "card only" uses nothing but card dates.
+    assert vc.next_due("pneumo", [{"date": "2024-10-01", "cvx": "216"}], "de_stiko") == (None, "complete")
+    assert vc.next_due("tetanus", td, "card") == (None, "none")
+    assert vc.next_due("zoster", [{"date": "2026-03-03", "cvx": "187"}], "card") == (None, "none")
+    # A date on the card wins everywhere.
+    for sid in vs.SCHEDULES:
+        assert vc.next_due("covid", [{"date": "2025-10-01", "next_due": "2026-04-01"}], sid) == ("2026-04-01", "card")
+    # What is recommended at an age, with nothing on record, differs by country.
+    rec = lambda sid, dob, doses=(): {g["id"] for g in vc.recommended(list(doses), "2026-12-06", sid, dob)}  # noqa: E731
+    assert rec("us_cdc", "1970-01-01") >= {"flu", "covid", "tetanus", "zoster", "pneumo"} and "rsv" not in rec("us_cdc", "1970-01-01")
+    assert rec("de_stiko", "1970-01-01") == {"tetanus"}  # 56: flu, COVID, shingles and pneumococcal start at 60
+    assert rec("fr", "1960-01-01") == {"tetanus", "flu", "covid", "zoster", "pneumo"}  # 66
+    assert "zoster" not in rec("uk_nhs", "1940-01-01") and "rsv" in rec("uk_nhs", "1940-01-01")  # 86: shingles only to 79
+    assert "flu" not in rec("us_cdc", "1950-01-01", [{"groups": ["flu"], "date": "2025-10-01"}])
+    assert rec("us_cdc", None) == set() and rec("card", "1940-01-01") == set()
+    # Every schedule cites where its rules come from.
+    for sid, s in vs.SCHEDULES.items():
+        assert sid == "card" or (s["sources"] and all(x["url"].startswith("https://") for x in s["sources"]))
+
+
+def test_schedule_per_patient_and_default(vault, monkeypatch):
+    c, B, _ = vault
+    pid = _patient(c, B)["id"]  # born 1980
+    c.post(f"/api/patients/{pid}/vaccines/dose", json={"vaccine": "Tdap", "date": "2016-08-15"}, headers=B)
+    ov = lambda: c.get(f"/api/patients/{pid}/vaccines", headers=B).json()  # noqa: E731
+    td = lambda: next(g for g in ov()["groups"] if g["id"] == "tetanus")  # noqa: E731
+    o = ov()
+    assert o["schedule"]["id"] == "us_cdc" and o["schedule"]["own"] is False and o["age"] is not None
+    assert td()["next_due"] == "2026-08-15" and td()["status"] == "overdue"
+    info = c.get("/api/vaccines/info", headers=B).json()
+    assert info["default_schedule"] == "us_cdc" and info["can_set_default"] and {"us_cdc", "eu_general", "de_stiko", "fr", "uk_nhs", "card"} <= {s["id"] for s in info["schedules"]}
+
+    # The patient's own pick.
+    r = c.put(f"/api/patients/{pid}", json={"vaccine_schedule": "uk_nhs"}, headers=B)
+    assert r.status_code == 200 and r.json()["vaccine_schedule"] == "uk_nhs"
+    assert ov()["schedule"]["own"] is True and td()["status"] == "recorded"
+    assert c.get(f"/api/patients/{pid}", headers=B).json()["vaccine_due_count"] == 0
+    assert c.put(f"/api/patients/{pid}", json={"vaccine_schedule": "mars"}, headers=B).status_code == 400
+
+    # Back to the default, then change the default for everyone.
+    c.put(f"/api/patients/{pid}", json={"vaccine_schedule": None}, headers=B)
+    assert c.put("/api/vaccines/settings", json={"default_schedule": "fr"}, headers=B).json() == {"default_schedule": "fr"}
+    assert ov()["schedule"] == {**ov()["schedule"], "id": "fr", "own": False} and td()["next_due"] == "2025-04-02"
+    assert c.get(f"/api/patients/{pid}", headers=B).json()["vaccine_due_count"] == 1
+    assert c.put("/api/vaccines/settings", json={"default_schedule": "nope"}, headers=B).status_code == 400
+    seen = []
+    monkeypatch.setattr(main, "log_event", lambda request, action, **kw: seen.append((action, kw)), raising=False)
+    c.put("/api/vaccines/settings", json={"default_schedule": "de_stiko"}, headers=B)
+    assert seen == [("vaccine.settings", {"setting": "default schedule", "value": "de_stiko", "previous": "fr"})]
+
+    # Only an administrator changes the default.
+    real = main.require_user
+    monkeypatch.setattr(main, "require_user", lambda req: {**real(req), "role": "user"})
+    assert c.put("/api/vaccines/settings", json={"default_schedule": "us_cdc"}, headers=B).status_code == 403
+    assert c.get("/api/vaccines/info", headers=B).json()["can_set_default"] is False

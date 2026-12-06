@@ -24,12 +24,13 @@ def main(out: str) -> None:
 
     sys.path.insert(0, str(ROOT))
     from app import vaccinecodes as vc
+    from app import vaccineschedules as vs
 
     # VacTrack's catalog and reminder rules, so the preview needs no copy of them.
     vax = json.dumps({
         "info": {"ocr": True, "groups": vc.group_list(), "vaccines": vc.catalog(), "sites": vc.SITES, "routes": vc.ROUTES,
                  "cvx": [{"code": k, "name": v, "groups": vc.groups_for_cvx(k)} for k, v in sorted(vc.CVX_NAMES.items(), key=lambda kv: kv[1])]},
-        "rules": vc.RULES, "code_rules": vc.CODE_RULES, "cvx_groups": {k: vc.groups_for_cvx(k) for k in vc.CVX_NAMES},
+        "schedules": vs.public_list(), "code_rules": vc.CODE_RULES, "cvx_groups": {k: vc.groups_for_cvx(k) for k in vc.CVX_NAMES},
     })
 
     favicon = "data:image/svg+xml;base64," + base64.b64encode(icon.encode()).decode()

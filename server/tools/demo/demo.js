@@ -209,33 +209,54 @@ VD(mom, "2024-10-01", "Pneumococcal PCV20", "216", { manufacturer: "Pfizer", lot
 VD(mom, "2024-09-12", "RSV (Arexvy)", "303", { manufacturer: "GSK", lot: "AB12C", site: "left_arm", route: "im", location: "Safeway Pharmacy" });
 const vaxToday = () => new Date(now).toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
-// The same reminder rules as vaccinecodes.next_due / status.
-const vaxNext = (g, ds) => {
+// The same reminder rules as vaccinecodes.next_due / status / recommended, with
+// the schedules from app/vaccineschedules.py (VAX.schedules).
+let state_vax_default = "us_cdc";
+const vaxSched = id => VAX.schedules.find(s => s.id === id) || VAX.schedules.find(s => s.id === state_vax_default);
+const addYears = (d, n) => `${+d.slice(0, 4) + n}${d.slice(4)}`.replace(/-02-29$/, "-02-28");
+const ageOn = (dob, on) => dob ? +on.slice(0, 4) - +dob.slice(0, 4) - (on.slice(5) < dob.slice(5) ? 1 : 0) : null;
+const atAges = (r, last, dob) => {
+  const every = r.years || 10, ages = r.ages || [];
+  if (!dob) return addYears(last, every);
+  const top = addYears(dob, ages[ages.length - 1]);
+  if (last >= addDays(top, -5 * 365)) { let w = top; while (w < addYears(last, 5)) w = addYears(w, every); return last >= top && addYears(last, every) < w ? addYears(last, every) : w; }
+  const soon = addYears(last, 5), w = ages.map(a => addYears(dob, a)).find(x => x >= soon) || top, cap = addYears(last, 20);
+  return w < cap ? w : cap;
+};
+const vaxNext = (g, ds, sc, dob) => {
   const dated = ds.filter(d => d.date), last = dated[dated.length - 1];
   if (!last) return [null, "none"];
   if (last.next_due && last.next_due > last.date) return [last.next_due, "card"];
   if (last.series_complete) return [null, "complete"];
-  const r = VAX.code_rules[last.cvx] || VAX.rules[g];
-  if (!r) return [null, "none"];
+  let r = sc.rules[g];
+  if (r && sc.id !== "card") r = VAX.code_rules[last.cvx] || r;
+  if (!r || r.kind === "none") return [null, "none"];
   const [y, mo] = last.date.split("-").map(Number);
-  if (r[0] === "seasonal") return [`${(mo >= 7 ? y : y - 1) + 1}-09-01`, "rule"];
-  if (r[0] === "years") return [`${y + r[1]}${last.date.slice(4)}`.replace(/-02-29$/, "-02-28"), "rule"];
-  if (dated.length >= r[1]) return [null, "complete"];
-  const gap = r[2][Math.min(dated.length - 1, r[2].length - 1)];
+  if (r.kind === "seasonal") return [`${(mo >= 7 ? y : y - 1) + 1}-${String(sc.season_month || 9).padStart(2, "0")}-01`, "rule"];
+  if (r.kind === "years") return [addYears(last.date, r.years), "rule"];
+  if (r.kind === "ages") return [atAges(r, last.date, dob), "rule"];
+  if (r.kind === "once" || dated.length >= r.doses) return [null, "complete"];
+  const gap = (r.gaps || [])[Math.min(dated.length - 1, r.gaps.length - 1)];
   return gap ? [addDays(last.date, gap), "rule"] : [null, "none"];
 };
 const vaxOut = pid => {
   const doses = db.vax.filter(r => r.patient_id === pid), today = vaxToday(), soon = addDays(today, 30);
+  const pat = db.patients.find(p => p.id === pid) || {}, own = VAX.schedules.some(s => s.id === pat.vaccine_schedule), sc = vaxSched(own ? pat.vaccine_schedule : state_vax_default);
+  const dob = pat.date_of_birth || null, age = ageOn(dob, today);
   const order = VAX.info.groups.map(g => g.id), by = {};
   doses.forEach(d => d.groups.forEach(g => (by[g] = by[g] || []).push(d)));
   const groups = Object.entries(by).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([g, ds]) => {
     ds = [...ds].sort((a, b) => a.date.localeCompare(b.date));
-    const [due, how] = vaxNext(g, ds), info = VAX.info.groups.find(x => x.id === g), last = ds[ds.length - 1];
+    const [due, how] = vaxNext(g, ds, sc, dob), info = VAX.info.groups.find(x => x.id === g), last = ds[ds.length - 1];
     const status = due ? (due < today ? "overdue" : due <= soon ? "due_soon" : "scheduled") : how === "complete" ? "complete" : "recorded";
-    return { id: g, label: info.label, rule: info.rule, doses: ds.length, last_date: last.date, last_vaccine: last.vaccine, next_due: due, how, status };
+    return { id: g, label: info.label, rule: (sc.rules[g] || {}).text || null, doses: ds.length, last_date: last.date, last_vaccine: last.vaccine, next_due: due, how, status };
   });
   const up = groups.map(g => g.next_due).filter(Boolean).sort();
   return { doses: [...doses].sort((a, b) => b.date.localeCompare(a.date)), groups, due: groups.filter(g => g.status === "overdue" || g.status === "due_soon"), next_due: up[0] || null,
+    recommended: age == null ? [] : Object.entries(sc.rules).filter(([g, r]) => r.from != null && !by[g] && age >= r.from && (r.to == null || age <= r.to))
+      .sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
+      .map(([g, r]) => ({ id: g, label: VAX.info.groups.find(x => x.id === g).label, rule: r.text, doses: 0, next_due: null, how: "schedule", status: "suggested" })),
+    schedule: { id: sc.id, label: sc.label, short: sc.short, note: sc.note, sources: sc.sources, own }, age,
     drafts: [], imports: [], docs_study_id: null, today };
 };
 const labReportOut = r => { const { results, ...o } = r; return { ...o, result_count: results.length, flagged_count: results.filter(x => x.flag).length }; };
@@ -383,7 +404,8 @@ async function req(method, path, body) {
       flagged: r.results.filter(x => x.flag).slice(0, 4).map(x => ({ name: x.name, flag: x.flag })) }));
   }
   if (url === "/api/dental/info") return DINFO;
-  if (url === "/api/vaccines/info") return VAX.info;
+  if (url === "/api/vaccines/info") return { ...VAX.info, schedules: VAX.schedules, default_schedule: state_vax_default, can_set_default: true };
+  if (url === "/api/vaccines/settings" && method === "PUT") { if (!VAX.schedules.some(s => s.id === body.default_schedule)) err(400, "Unknown vaccine schedule"); state_vax_default = body.default_schedule; return { default_schedule: state_vax_default }; }
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/vaccines$/))) { findP(m[1]); return vaxOut(m[1]); }
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/vaccines\/dose$/)) && method === "POST") err(400, "Adding vaccinations is off in this preview");
   if ((m = url.match(/^\/api\/vaccines\/([^/]+)$/))) { const r = db.vax.find(x => x.id === m[1]) || err(404, "Vaccination record not found"); if (method !== "GET") err(400, "Editing is off in this preview"); return r; }

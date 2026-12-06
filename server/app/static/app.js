@@ -1747,6 +1747,7 @@ async function viewSettings() {
       <div class="row"><button class="btn ghost" id="rekey">Replace the master key…</button></div></div>
     <div class="card pad stack"><h2>Account</h2><p class="small">Signed in as <b>${esc(st.username)}</b>.</p>
       <div class="row"><button class="btn" id="pw">Change password</button><button class="btn" id="others">Sign out other devices</button><button class="btn ghost" id="out">Sign out</button></div></div>
+    <div class="card pad stack" id="vaxcard"><h2>Vaccine reminders</h2><div class="empty" style="padding:10px"><span class="spin"></span></div></div>
     <div class="card pad stack" id="ssocard"><h2>Single sign-on</h2><div class="empty" style="padding:10px"><span class="spin"></span></div></div>
     ${st.ai_available === false ? "" : `<div class="card pad stack" id="aicard"><h2>AI explanations</h2><div class="empty" style="padding:10px"><span class="spin"></span></div></div>`}
     <div class="card pad stack"><h2>Install on your phone</h2>
@@ -1799,6 +1800,27 @@ async function viewSettings() {
   $("#out").onclick = async () => { await API.req("POST", "/api/auth/logout"); S.status.authenticated = false; render(); };
   ssoCard().catch(handleErr);
   aiCard().catch(handleErr);
+  vaxCard().catch(handleErr);
+}
+
+// ------------------------------------------------------------------ VacTrack: default recommendation schedule
+async function vaxCard() {
+  const el = $("#vaxcard"); if (!el) return;
+  const inf = await API.req("GET", "/api/vaccines/info");
+  const cur = inf.schedules.find(x => x.id === inf.default_schedule) || inf.schedules[0];
+  el.innerHTML = `<h2>Vaccine reminders</h2>
+    <p class="small muted">Whose recommendations decide when a vaccine is due, for every patient who hasn't been given their own on their Vaccines tab. A next-due date written on a card always wins.</p>
+    <label class="f">Default recommendations<select id="vxdef" ${inf.can_set_default ? "" : "disabled"}>${inf.schedules.map(x => `<option value="${esc(x.id)}" ${x.id === cur.id ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>
+    <p class="small muted" id="vxnote">${esc(cur.note || "")}</p>
+    ${inf.can_set_default ? "" : `<p class="small muted">Only an administrator can change the default.</p>`}`;
+  $("#vxdef").onchange = async e => {
+    try {
+      await API.req("PUT", "/api/vaccines/settings", { default_schedule: e.target.value });
+      const n = inf.schedules.find(x => x.id === e.target.value);
+      $("#vxnote").textContent = n.note || ""; inf.default_schedule = n.id; cur.id = n.id;
+      toast(`Vaccine reminders now follow ${n.label} by default`);
+    } catch (er) { e.target.value = inf.default_schedule; handleErr(er); }
+  };
 }
 
 // ------------------------------------------------------------------ single sign-on settings

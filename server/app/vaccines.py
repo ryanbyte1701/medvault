@@ -33,6 +33,7 @@ from . import labparse, media
 from . import main as M
 from . import vaccinecodes as vc
 from . import vaccineparse as vp
+from . import vaccineschedules as vs
 from .store import seal, unseal
 
 log = logging.getLogger("medvault.vaccines")
@@ -163,13 +164,39 @@ def doses_of(pid: str, master: bytes) -> list[dict]:
     return [_out(r, master) for r in M.store.conn().execute("SELECT * FROM vaccine_records WHERE patient_id=? AND kind='dose' AND status='saved'", (pid,)).fetchall()]
 
 
+def default_schedule() -> str:
+    """The vault-wide recommendation schedule (Settings); patients can override it."""
+    sid = M.store.get_config(vs.CONFIG_KEY, vs.DEFAULT)
+    return sid if vs.valid(sid) else vs.DEFAULT
+
+
+def schedule_for(patient: dict) -> tuple[str, bool]:
+    """(schedule id, True if it is the patient's own choice rather than the default)."""
+    own = patient.get("vaccine_schedule")
+    return (own, True) if vs.valid(own) else (default_schedule(), False)
+
+
 def due_counts(master: bytes) -> dict[str, int]:
-    """Patient id -> number of vaccine groups overdue or due within 30 days."""
+    """Patient id -> number of vaccine groups overdue or due within 30 days,
+    under each patient's recommendation schedule."""
     by: dict[str, list[dict]] = {}
     for r in M.store.conn().execute("SELECT id, patient_id, blob FROM vaccine_records WHERE kind='dose' AND status='saved'"):
         by.setdefault(r["patient_id"], []).append(unseal(master, r["blob"], f"vaccine:{r['id']}"))
-    today = _today()
-    return {pid: sum(1 for g in vc.summarize(ds, today) if g["status"] in ("overdue", "due_soon")) for pid, ds in by.items()}
+    if not by:
+        return {}
+    today, out = _today(), {}
+    for r in M.store.conn().execute("SELECT id, blob FROM patients"):
+        if r["id"] not in by:
+            continue
+        p = unseal(master, r["blob"], f"patient:{r['id']}")
+        sid, _own = schedule_for(p)
+        out[r["id"]] = sum(1 for g in vc.summarize(by[r["id"]], today, sid, p.get("date_of_birth")) if g["status"] in ("overdue", "due_soon"))
+    return out
+
+
+def schedule_out(sid: str, own: bool) -> dict:
+    s = vs.get(sid)
+    return {"id": s["id"], "label": s["label"], "short": s["short"], "note": s["note"], "sources": s["sources"], "own": own}
 
 
 # ------------------------------------------------------------------ files
@@ -334,9 +361,14 @@ def _save_import(row, d: dict, j: dict, master: bytes, request: Request) -> dict
 @router.get("/api/vaccines/info")
 def vaccine_info(request: Request):
     M.data_access(request)
+    u = M.require_user(request)
+    sid = default_schedule()
     return {
         "ocr": labparse.ocr_available(),
-        "groups": vc.group_list(),
+        "groups": vc.group_list(sid),
+        "schedules": vs.public_list(),
+        "default_schedule": sid,
+        "can_set_default": u.get("role") == "admin",
         "vaccines": vc.catalog(),
         "cvx": [{"code": k, "name": v, "groups": vc.groups_for_cvx(k)} for k, v in sorted(vc.CVX_NAMES.items(), key=lambda kv: kv[1])],
         "sites": vc.SITES,
@@ -345,15 +377,36 @@ def vaccine_info(request: Request):
     }
 
 
+@router.put("/api/vaccines/settings")
+async def put_vaccine_settings(request: Request):
+    """{default_schedule}: whose recommendations drive reminders for patients
+    who haven't been given their own. Administrators only."""
+    M.data_access(request)
+    u = M.require_user(request)
+    if u.get("role") != "admin":
+        raise M.ApiError(403, "Only an administrator can change the default vaccine schedule")
+    j = await M.body_json(request, 4 * 1024)
+    sid = j.get("default_schedule")
+    if not vs.valid(sid):
+        raise M.ApiError(400, "Unknown vaccine schedule")
+    old = default_schedule()
+    M.store.set_config(vs.CONFIG_KEY, sid)
+    if old != sid:
+        _activity(request, "vaccine.settings", setting="default schedule", value=sid, previous=old)
+    return {"default_schedule": sid}
+
+
 @router.get("/api/patients/{pid}/vaccines")
 def vaccine_overview(pid: str, request: Request):
     master = M.data_access(request)
-    M._get_patient(pid, master)
+    patient = M._get_patient(pid, master)
     rows = M.store.conn().execute("SELECT * FROM vaccine_records WHERE patient_id=?", (pid,)).fetchall()
     doses = [_out(r, master) for r in rows if r["kind"] == "dose"]
     imports = [_out(r, master, full=False) for r in rows if r["kind"] == "import"]
     today = _today()
-    groups = vc.summarize(doses, today)
+    sid, own = schedule_for(patient)
+    dob = patient.get("date_of_birth")
+    groups = vc.summarize(doses, today, sid, dob)
     docs = None
     for r in M.store.conn().execute("SELECT * FROM studies WHERE patient_id=?", (pid,)).fetchall():
         if unseal(master, r["blob"], f"study:{r['id']}").get("vaccine_docs"):
@@ -366,6 +419,9 @@ def vaccine_overview(pid: str, request: Request):
         "next_due": upcoming[0] if upcoming else None,
         "drafts": sorted([x for x in imports if x["status"] == "draft"], key=lambda x: x["created_at"]),
         "imports": sorted([x for x in imports if x["status"] == "saved"], key=lambda x: x["created_at"], reverse=True),
+        "recommended": vc.recommended(doses, today, sid, dob),
+        "schedule": schedule_out(sid, own),
+        "age": vc.age_on(dob, today),
         "docs_study_id": docs,
         "today": today,
     }

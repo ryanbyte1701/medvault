@@ -168,11 +168,29 @@ Open a patient and choose the **Vaccines** tab.
   same card can be uploaded twice. Combination vaccines count for each disease
   they cover (Pediarix counts for DTaP, hepatitis B and polio).
 - **Next due** comes from the date written on the card when there is one,
-  otherwise from a simple adult rule: flu and COVID-19 each fall, a tetanus
-  booster every 10 years, and the remaining doses of Shingrix, hepatitis A,
-  hepatitis B and Jynneos. Childhood vaccines depend on age, so only dates from
-  the card are used for them. "No more reminders" on a dose stops a reminder.
-  These are reminders, not medical advice.
+  otherwise from the adult recommendations of a country you choose:
+
+  | Schedule | Flu / COVID-19 | Tetanus | Shingles | Pneumococcal | RSV |
+  |---|---|---|---|---|---|
+  | United States (CDC), the default | every fall (September), all adults | every 10 years | from 50 | once from 50 | once from 75 |
+  | Germany (STIKO) | every autumn from 60 | every 10 years | from 60 | once from 60 | once from 75 |
+  | France (Calendrier des vaccinations) | every autumn from 65 | at 25, 45, 65, then every 10 years | from 65 | once from 65 | once from 75 |
+  | United Kingdom (NHS / UKHSA) | flu from 65, COVID-19 from 75 | no routine adult boosters | 65 to 79 | once at 65 | once from 75 |
+  | Europe, general | every autumn from 65 | every 10 years | from 65 | once from 65 | once from 75 |
+  | Card dates only | only dates from the card | | | | |
+
+  There is no single EU schedule (each country sets its own; the ECDC only
+  compares them), so Germany and France are listed by name and "Europe,
+  general" is the common ground for other EU countries. Each schedule cites its
+  sources in `app/vaccineschedules.py` and on the Vaccines tab. The default for
+  the whole vault is set in **Settings → Vaccine reminders** (administrators);
+  each patient's Vaccines tab can pick a different one. With a date of birth on
+  the patient, the tab also lists what the schedule recommends at their age
+  with nothing on record (shown as suggestions, never counted as due).
+  Remaining doses of a started series (Shingrix, hepatitis A, hepatitis B,
+  Jynneos) follow the product. Childhood vaccines depend on age in months, so
+  only dates from the card are used for them. "No more reminders" on a dose
+  stops a reminder. These are reminders, not medical advice.
 - Everything can also be added and edited by hand. **Export CSV** downloads every
   dose. The originals are kept, encrypted, in a "Vaccination records" study of
   the patient, and all vaccination data is part of backups, key changes and
@@ -184,6 +202,9 @@ Open a patient and choose the **Vaccines** tab.
 <td width="50%"><img src="docs/screenshots/vaccines-review.png" alt="Reviewing doses read from a vaccine card"><br><sub><b>Upload records.</b> A vaccine card read, ready to check.</sub></td>
 </tr>
 </table>
+
+<img src="docs/screenshots/vaccines-schedule.png" width="640" alt="Choosing whose vaccine recommendations to follow, with vaccines recommended at the patient's age"><br>
+<sub><b>Recommendations.</b> Pick the US, Germany, France, UK or a general European schedule per patient; the tab lists what it recommends at their age.</sub>
 
 ## Upgrading from ScanVault
 
@@ -699,8 +720,9 @@ https entries match scheme, host and port exactly.
 | POST/PUT/DELETE | `/api/sso/providers[/{id}]` | `{preset, name, issuer?, fields?, client_id, client_secret?, scopes?, enabled?}` |
 | PUT | `/api/sso/settings` | `{local_login: bool}` |
 | DELETE | `/api/sso/identities/{id}` | unlink |
-| GET | `/api/vaccines/info` | VacTrack: OCR available?, vaccine groups with reminder rules, vaccine names, CVX codes, sites, routes |
-| GET | `/api/patients/{id}/vaccines` | `{doses, groups: [{id, label, doses, last_date, next_due, how, status}], due, next_due, drafts, imports}` |
+| GET | `/api/vaccines/info` | VacTrack: OCR available?, vaccine groups with reminder rules, recommendation `schedules`, `default_schedule`, vaccine names, CVX codes, sites, routes |
+| PUT | `/api/vaccines/settings` | `{default_schedule}` (admin): whose recommendations drive reminders by default; a patient's own is `vaccine_schedule` on `PUT /api/patients/{id}` |
+| GET | `/api/patients/{id}/vaccines` | `{doses, groups: [{id, label, doses, last_date, next_due, how, status}], due, next_due, recommended, schedule, age, drafts, imports}` |
 | POST | `/api/patients/{id}/vaccines/import` | multipart `file` (repeatable) and/or `qr` (SMART Health Card QR text) → draft with `doses`, `warnings` |
 | POST | `/api/patients/{id}/vaccines/dose` | `{vaccine, date, cvx?, groups?, dose_number?, lot?, manufacturer?, site?, route?, given_by?, location?, next_due?, series_complete?, notes?}` |
 | GET/PUT/DELETE | `/api/vaccines/{id}` | a dose, or a draft import (PUT `{doses, save: true}` saves it) |
