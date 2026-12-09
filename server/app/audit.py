@@ -143,6 +143,11 @@ LABELS = {
     "vaccine.dose_update": "Edited a vaccination",
     "vaccine.dose_delete": "Deleted a vaccination",
     "vaccine.export": "Exported vaccination records",
+    "vital.view": "Viewed vitals",
+    "vital.create": "Added a vitals reading",
+    "vital.update": "Edited a vitals reading",
+    "vital.delete": "Deleted a vitals reading",
+    "vital.export": "Exported vitals",
     "activity.export": "Exported the activity log",
     "activity.verify": "Checked the activity log",
 }
@@ -161,6 +166,7 @@ CATEGORIES = {
     "lab": "Labs",
     "dental": "Dental",
     "vaccine": "Vaccines",
+    "vital": "Vitals",
 }
 
 

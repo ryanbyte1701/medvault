@@ -38,7 +38,7 @@ from . import crypto
 MAGIC = b"SVB1"
 AAD_V1 = b"scanvault-backup-v1"
 FORMAT = 2
-CONTENT_TABLES = ("patients", "studies", "files", "lab_reports", "lab_results", "dental_records", "vaccine_records")
+CONTENT_TABLES = ("patients", "studies", "files", "lab_reports", "lab_results", "dental_records", "vaccine_records", "vital_readings")
 
 
 def backup_name(vault_id: str, ts: float | None = None) -> str:

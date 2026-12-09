@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS vaccine_records (
   id TEXT PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
   kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'saved', created_at REAL NOT NULL, updated_at REAL NOT NULL, blob BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS vaccine_records_patient ON vaccine_records(patient_id, kind);
+CREATE TABLE IF NOT EXISTS vital_readings (
+  id TEXT PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  created_at REAL NOT NULL, updated_at REAL NOT NULL, blob BLOB NOT NULL);
+CREATE INDEX IF NOT EXISTS vital_readings_patient ON vital_readings(patient_id);
 """ + AUDIT_SCHEMA
 
 

@@ -17,6 +17,7 @@ def main(out: str) -> None:
     labs = (STATIC / "labs.js").read_text()
     dental = (STATIC / "dental.js").read_text()
     vaccines = (STATIC / "vaccines.js").read_text()
+    vitals = (STATIC / "vitals.js").read_text()
     demo = (ROOT / "tools" / "demo" / "demo.js").read_text()
     icon = (STATIC / "icon.svg").read_text()
     import base64
@@ -24,6 +25,7 @@ def main(out: str) -> None:
 
     sys.path.insert(0, str(ROOT))
     from app import vaccinecodes as vc
+    from app import vitalranges as vt
 
     # VacTrack's catalog and reminder rules, so the preview needs no copy of them.
     vax = json.dumps({
@@ -49,6 +51,7 @@ def main(out: str) -> None:
 <div id="toast" role="status"></div>
 <script>
 const VAX = {vax};
+const VIT = {json.dumps(vt.info())};
 {demo}
 </script>
 <script>
@@ -62,6 +65,9 @@ const VAX = {vax};
 </script>
 <script>
 {vaccines}
+</script>
+<script>
+{vitals}
 </script>
 </body>
 </html>

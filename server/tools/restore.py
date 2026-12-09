@@ -19,6 +19,7 @@ Output:
         lab-results.csv             # LabsVault values, one row per result
         dental.json                 # DentalVault: dentists, visits, procedures, restorations, invoices
         vaccinations.json           # VacTrack: every dose (vaccine, date, lot, who gave it, next due)
+        vitals.csv                  # Vitals: blood pressure, pulse, SpO2, temperature readings
 Add --vault-only to just extract the encrypted vault (to import into a new
 MedVault via setup > Restore instead).
 """
@@ -162,6 +163,24 @@ def vaccinations(db, mk: bytes, pid: str, failed: list) -> list[dict]:
     return sorted(out, key=lambda d: d.get("date") or "")
 
 
+VITAL_COLS = ["taken_at", "systolic", "diastolic", "pulse", "spo2", "temp_c", "temp_unit", "temp_site", "arm", "position", "device", "notes"]
+
+
+def vitals(db, mk: bytes, pid: str, failed: list) -> list[dict]:
+    """Vitals readings of one patient, oldest first."""
+    try:
+        rows = db.execute("SELECT * FROM vital_readings WHERE patient_id=?", (pid,)).fetchall()
+    except sqlite3.OperationalError:
+        return []  # made before Vitals existed
+    out = []
+    for r in rows:
+        try:
+            out.append({"id": r["id"], **crypto.open_json(mk, r["blob"], f"vital:{r['id']}")})
+        except crypto.CryptoError as exc:
+            failed.append(f"vitals reading {r['id']}: {exc}")
+    return sorted(out, key=lambda d: d.get("taken_at") or "")
+
+
 def export(mk: bytes, work: Path, out: Path) -> int:
     db = sqlite3.connect(work / "scanvault.db")
     db.row_factory = sqlite3.Row
@@ -223,6 +242,15 @@ def export(mk: bytes, work: Path, out: Path) -> int:
                 prec["vaccinations"] = vax
                 pdir.mkdir(parents=True, exist_ok=True)
                 (pdir / "vaccinations.json").write_text(json.dumps(vax, indent=2))
+            vit = vitals(db, mk, p["id"], failed)
+            if vit:
+                prec["vitals"] = len(vit)
+                pdir.mkdir(parents=True, exist_ok=True)
+                with open(pdir / "vitals.csv", "w", newline="") as fh:
+                    w = csv.writer(fh)
+                    w.writerow(VITAL_COLS)
+                    for x in vit:
+                        w.writerow(["" if x.get(k) is None else x.get(k) for k in VITAL_COLS])
             index.append(prec)
         export_activity(mk, db, out)
     finally:

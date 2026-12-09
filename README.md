@@ -1,6 +1,6 @@
 # MedVault
 
-Self-hosted, encrypted vault for medical imaging, lab results, dental records and vaccinations, with a native
+Self-hosted, encrypted vault for medical imaging, lab results, dental records, vaccinations and vitals (blood pressure, SpO2, temperature), with a native
 Android app. MedVault used to be called ScanVault.
 
 | Folder | What it is |
