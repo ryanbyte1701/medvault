@@ -238,6 +238,52 @@ const vaxOut = pid => {
   return { doses: [...doses].sort((a, b) => b.date.localeCompare(a.date)), groups, due: groups.filter(g => g.status === "overdue" || g.status === "due_soon"), next_due: up[0] || null,
     drafts: [], imports: [], docs_study_id: null, today };
 };
+// ---------------------------------------------------------- sample vitals (the Vitals tab of a patient)
+// VIT (choices, labels and ranges from app/vitalranges.py) is put in by tools/build_demo.py.
+db.vit = [];
+const vLocal = ms => { const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const VR = (pat, daysAgo, hour, o) => db.vit.push({ id: id(), patient_id: pat.id, created_at: iso(daysAgo), updated_at: iso(daysAgo),
+  taken_at: vLocal(new Date(now - daysAgo * 864e5).setHours(hour, (daysAgo * 7) % 50, 0, 0)), ...o });
+{ // Jane: a home cuff morning and evening for three months; blood pressure eases after a medication change.
+  const R = rnd(4242);
+  for (let d = 92; d >= 0; d -= 1) {
+    if (R() < 0.25) continue;
+    const ease = Math.max(0, Math.min(1, (70 - d) / 50));
+    const sys = Math.round(141 - 15 * ease + (R() - .5) * 12), dia = Math.round(90 - 10 * ease + (R() - .5) * 8);
+    VR(jane, d, 7, { systolic: sys, diastolic: dia, pulse: Math.round(72 + (R() - .5) * 12), arm: "left", position: "sitting", ...(d === 70 ? { notes: "Started lisinopril 10 mg" } : {}) });
+    if (R() < 0.35) VR(jane, d, 21, { systolic: sys - 4, diastolic: dia - 2, pulse: Math.round(68 + (R() - .5) * 10), arm: "left", position: "sitting" });
+  }
+  // A cold three weeks ago: temperature and oxygen checked for a few days.
+  [[24, 100.9, 96], [23, 101.6, 95], [22, 100.2, 96], [21, 99.1, 97], [20, 98.4, 98], [6, 98.2, 98]].forEach(([d, f, o]) =>
+    VR(jane, d, 18, { temp_c: Math.round((f - 32) * 5 / 9 * 100) / 100, temp_unit: "F", temp_site: "oral", spo2: o, pulse: Math.round(f > 100 ? 92 : 76) }));
+  // Margaret: a few readings at home; the latest blood pressure is high.
+  [[40, 136, 84], [26, 142, 86], [12, 138, 82], [3, 152, 92]].forEach(([d, s2, d2]) => VR(mom, d, 9, { systolic: s2, diastolic: d2, pulse: 64, arm: "right", position: "sitting", spo2: 95 }));
+}
+// The same labels as app/vitalranges.py.
+const vitLabel = r => {
+  const s = r.systolic, di = r.diastolic, c = r.temp_c;
+  const bp = s == null ? null : s > 180 || di > 120 ? "severe" : s >= 140 || di >= 90 ? "stage2" : s >= 130 || di >= 80 ? "stage1" : s < 90 || di < 60 ? "low" : s >= 120 ? "elevated" : "normal";
+  return { ...r, bp_category: bp, spo2_level: r.spo2 == null ? null : r.spo2 >= 95 ? "normal" : r.spo2 >= 90 ? "low" : "very_low",
+    temp_level: c == null ? null : c < 35 ? "low" : c >= 39.5 ? "high_fever" : c >= 38 ? "fever" : c >= 37.5 ? "raised" : "normal",
+    pulse_level: r.pulse == null ? null : r.pulse < 60 ? "low" : r.pulse > 100 ? "high" : "normal", temp_f: c == null ? null : Math.round((c * 9 / 5 + 32) * 10) / 10 };
+};
+const vitAlerts = L => [
+  L.bp && ["stage2", "severe", "low"].includes(L.bp.bp_category) ? `blood pressure ${L.bp.systolic}/${L.bp.diastolic}` : "",
+  L.spo2 && L.spo2.spo2_level !== "normal" ? `SpO2 ${L.spo2.spo2}%` : "",
+  L.temp && ["fever", "high_fever", "low"].includes(L.temp.temp_level) ? `temperature ${L.temp.temp_unit === "F" ? L.temp.temp_f : L.temp.temp_c} °${L.temp.temp_unit}` : ""].filter(Boolean);
+const vitLatest = rs => { const pick = k => rs.find(r => r[k] != null) || null; return { bp: pick("systolic"), pulse: pick("pulse"), spo2: pick("spo2"), temp: pick("temp_c") }; };
+const vitOut = pid => {
+  const rs = db.vit.filter(r => r.patient_id === pid).map(vitLabel).sort((a, b) => b.taken_at.localeCompare(a.taken_at));
+  const L = vitLatest(rs), cut = vLocal(now - 30 * 864e5), m30 = rs.filter(r => r.taken_at >= cut);
+  const avg = k => { const v = m30.map(r => r[k]).filter(x => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null; };
+  return { readings: rs, latest: L, alerts: vitAlerts(L), now: vLocal(now),
+    avg30: { days: 30, systolic: avg("systolic"), diastolic: avg("diastolic"), pulse: avg("pulse"), spo2: avg("spo2"), temp_c: avg("temp_c"), bp_count: m30.filter(r => r.systolic != null).length, count: m30.length } };
+};
+const vitCounts = pid => {
+  const rs = db.vit.filter(r => r.patient_id === pid).map(vitLabel).sort((a, b) => b.taken_at.localeCompare(a.taken_at));
+  const cut = vLocal(now - 14 * 864e5);
+  return { vital_count: rs.length, vital_last: rs[0] ? rs[0].taken_at : null, vital_alerts: vitAlerts(vitLatest(rs.filter(r => r.taken_at >= cut))) };
+};
 const labReportOut = r => { const { results, ...o } = r; return { ...o, result_count: results.length, flagged_count: results.filter(x => x.flag).length }; };
 const labPoints = pid => db.labs.filter(r => r.patient_id === pid).flatMap(r => r.results).sort((a, b) => a.date.localeCompare(b.date));
 const PANELS = ["Metabolic", "Liver", "Lipids", "CBC", "Diabetes", "Thyroid", "Vitamins", "Other"];
@@ -324,7 +370,7 @@ const counts = pid => {
   return { study_count: ss.length, file_count: db.files.filter(f => f.patient_id === pid).length, last_study_date: ss.map(s => s.study_date).filter(Boolean).sort().pop() || null, scan_count: ss.length, last_scan_date: ss.map(s => s.study_date).filter(Boolean).sort().pop() || null,
     lab_report_count: db.labs.filter(r => r.patient_id === pid).length, lab_draft_count: 0,
     dental_visit_count: db.dental.filter(r => r.patient_id === pid && r.kind === "visit").length, dental_draft_count: 0,
-    vaccine_dose_count: db.vax.filter(r => r.patient_id === pid).length, vaccine_draft_count: 0, vaccine_due_count: vaxOut(pid).due.length };
+    vaccine_dose_count: db.vax.filter(r => r.patient_id === pid).length, vaccine_draft_count: 0, vaccine_due_count: vaxOut(pid).due.length, ...vitCounts(pid) };
 };
 const studyOut = s => ({ ...s, file_count: db.files.filter(f => f.study_id === s.id).length });
 const need = () => { if (!state.authed) err(401, "Not signed in", "unauthenticated"); if (!state.unlocked) err(423, "Vault is locked", "locked"); };
@@ -374,7 +420,7 @@ async function req(method, path, body) {
   if ((m = url.match(/^\/api\/patients\/([^/]+)$/))) {
     const p = findP(m[1]);
     if (method === "PUT") { Object.assign(p, Object.fromEntries(Object.entries(body).map(([k, v]) => [k, v || null]))); if (!p.name) err(400, "Patient name is required"); }
-    if (method === "DELETE") { db.patients = db.patients.filter(x => x !== p); db.dental = db.dental.filter(r => r.patient_id !== p.id); db.vax = db.vax.filter(r => r.patient_id !== p.id); db.studies = db.studies.filter(s => s.patient_id !== p.id); db.files = db.files.filter(f => f.patient_id !== p.id); db.labs = db.labs.filter(r => r.patient_id !== p.id); return { ok: true }; }
+    if (method === "DELETE") { db.patients = db.patients.filter(x => x !== p); db.dental = db.dental.filter(r => r.patient_id !== p.id); db.vax = db.vax.filter(r => r.patient_id !== p.id); db.vit = db.vit.filter(r => r.patient_id !== p.id); db.studies = db.studies.filter(s => s.patient_id !== p.id); db.files = db.files.filter(f => f.patient_id !== p.id); db.labs = db.labs.filter(r => r.patient_id !== p.id); return { ok: true }; }
     return { ...p, ...counts(p.id) };
   }
   if (url === "/api/labs/recent") {
@@ -387,6 +433,9 @@ async function req(method, path, body) {
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/vaccines$/))) { findP(m[1]); return vaxOut(m[1]); }
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/vaccines\/dose$/)) && method === "POST") err(400, "Adding vaccinations is off in this preview");
   if ((m = url.match(/^\/api\/vaccines\/([^/]+)$/))) { const r = db.vax.find(x => x.id === m[1]) || err(404, "Vaccination record not found"); if (method !== "GET") err(400, "Editing is off in this preview"); return r; }
+  if (url === "/api/vitals/info") return VIT;
+  if ((m = url.match(/^\/api\/patients\/([^/]+)\/vitals$/))) { findP(m[1]); if (method === "POST") err(400, "Adding readings is off in this preview"); return vitOut(m[1]); }
+  if ((m = url.match(/^\/api\/vitals\/([^/]+)$/))) { const r = db.vit.find(x => x.id === m[1]) || err(404, "Reading not found"); if (method !== "GET") err(400, "Editing is off in this preview"); return vitLabel(r); }
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/dental$/))) { findP(m[1]); return dentalOut(m[1]); }
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/dental\/[a-z]+$/)) && method === "POST") err(400, "Adding dental records is off in this preview");
   if ((m = url.match(/^\/api\/dental\/([^/]+)$/))) { const r = db.dental.find(x => x.id === m[1]) || err(404, "Dental record not found"); if (method !== "GET") err(400, "Editing is off in this preview"); return r; }

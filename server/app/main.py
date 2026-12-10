@@ -1155,7 +1155,7 @@ def _rekey(old: bytes, passphrase: str) -> bytes:
             fsync_dir(store.dir)
             c.execute("BEGIN IMMEDIATE")
             try:
-                for t, ctx in (("patients", "patient"), ("studies", "study"), ("lab_reports", "labreport"), ("lab_results", "labresult"), ("dental_records", "dental"), ("vaccine_records", "vaccine")):
+                for t, ctx in (("patients", "patient"), ("studies", "study"), ("lab_reports", "labreport"), ("lab_results", "labresult"), ("dental_records", "dental"), ("vaccine_records", "vaccine"), ("vital_readings", "vital")):
                     for r in c.execute(f"SELECT id, blob FROM {t}").fetchall():
                         d = unseal(old, r["blob"], f"{ctx}:{r['id']}")
                         c.execute(f"UPDATE {t} SET blob=? WHERE id=?", (seal(new, d, f"{ctx}:{r['id']}"), r["id"]))
@@ -1261,7 +1261,8 @@ def _patient_out(row, master: bytes, counts: dict | None = None) -> dict:
 def _empty_counts() -> dict:
     return {"study_count": 0, "scan_count": 0, "file_count": 0, "last_study_date": None, "last_scan_date": None, "lab_report_count": 0, "lab_draft_count": 0,
             "dental_visit_count": 0, "dental_record_count": 0, "dental_draft_count": 0,
-            "vaccine_dose_count": 0, "vaccine_draft_count": 0, "vaccine_due_count": 0}
+            "vaccine_dose_count": 0, "vaccine_draft_count": 0, "vaccine_due_count": 0,
+            "vital_count": 0, "vital_last": None, "vital_alerts": []}
 
 
 # Modality of the study a lab report's PDF is filed in (see labs.py).
@@ -1332,6 +1333,11 @@ def _patient_counts(master: bytes) -> dict:
 
     for pid, n in vaccines.due_counts(master).items():
         entry(pid)["vaccine_due_count"] = n
+    from . import vitals  # noqa: PLC0415  (imports this module)
+
+    for pid, v in vitals.patient_summary(master).items():
+        e = entry(pid)
+        e["vital_count"], e["vital_last"], e["vital_alerts"] = v["count"], v["last"], v["alerts"]
     return out
 
 
@@ -2442,6 +2448,7 @@ def _counts() -> dict:
         "lab_reports": c.execute("SELECT COUNT(*) FROM lab_reports WHERE status='saved'").fetchone()[0],
         "dental_visits": c.execute("SELECT COUNT(*) FROM dental_records WHERE kind='visit'").fetchone()[0],
         "vaccine_doses": c.execute("SELECT COUNT(*) FROM vaccine_records WHERE kind='dose' AND status='saved'").fetchone()[0],
+        "vital_readings": c.execute("SELECT COUNT(*) FROM vital_readings").fetchone()[0],
     }
 
 
@@ -3926,6 +3933,13 @@ app.include_router(_dental.router)
 from . import vaccines as _vaccines  # noqa: E402  (imports this module; keep below every helper it uses)
 
 app.include_router(_vaccines.router)
+
+
+# =================================================================== Vitals
+
+from . import vitals as _vitals  # noqa: E402  (imports this module; keep below every helper it uses)
+
+app.include_router(_vitals.router)
 
 
 # =================================================================== static UI

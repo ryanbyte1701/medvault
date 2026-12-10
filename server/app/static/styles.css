@@ -94,7 +94,7 @@ main{padding:clamp(16px,3vw,36px) clamp(16px,4vw,48px) 96px;max-width:1240px;wid
 .spacer{flex:1}
 label.f{display:grid;gap:6px;font-weight:600;font-size:14px}
 label.f .hint{font-weight:400;color:var(--muted)}
-input[type=text],input[type=password],input[type=date],input[type=number],input[type=search],input:not([type]),select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:16px}
+input[type=text],input[type=password],input[type=date],input[type=datetime-local],input[type=number],input[type=search],input:not([type]),select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:16px}
 textarea{min-height:96px;resize:vertical}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
@@ -547,6 +547,7 @@ code{overflow-wrap:anywhere;word-break:break-word}
 .aic svg{width:17px;height:17px}
 .alist .warn .aic{background:var(--amber-soft);color:var(--amber)}
 .alist .flag .aic{background:var(--lab-soft);color:var(--lab)}
+.alist .vital .aic{background:var(--red-soft);color:var(--red)}
 .allclear{display:flex;gap:12px;align-items:center;margin:0;padding:8px 16px 16px}
 .allclear>svg{width:32px;height:32px;padding:7px;border-radius:50%;background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
 .allclear>span{display:grid}
@@ -665,3 +666,41 @@ code{overflow-wrap:anywhere;word-break:break-word}
   .vrev{grid-template-columns:minmax(0,1fr)}
   .vrev .dinv-img img{max-height:220px}
 }
+
+/* ---------------------------------------------------------------- Vitals */
+.vtiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0}
+.vtile{padding:14px 16px;display:grid;gap:4px;align-content:start}
+.vval{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em;line-height:1.15}
+.vval.none{color:var(--muted)}
+.vunit{font-size:13px;font-weight:600;color:var(--muted);margin-left:4px}
+.vcharts-h{margin-top:20px}
+.vcharts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.vchartcard{padding:12px 14px 8px}
+.vch{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.vch h3{margin:0;font-size:15px}
+.vlegend{display:flex;gap:12px;color:var(--muted)}
+.vlegend span{display:inline-flex;align-items:center;gap:6px}
+.vsw{display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--teal);flex:none}
+.vsw.band{height:10px;background:color-mix(in srgb,var(--green) 13%,transparent);border:1px solid color-mix(in srgb,var(--green) 30%,transparent)}
+.vsw.ref{height:0;border-top:1px dashed var(--muted);background:none}
+/* Systolic and diastolic: two hues checked for color-blind separation, and
+   each line is also named at its end and in the legend. */
+.vchart{--sys:light-dark(#4549a8,#7c80e8);--dia:#00a888}
+.vsw.sys{background:light-dark(#4549a8,#7c80e8)}
+.vsw.dia{background:#00a888}
+.vchart .lline.sys{stroke:var(--sys)}.vchart .lpt.sys{fill:var(--sys)}
+.vchart .lline.dia{stroke:var(--dia)}.vchart .lpt.dia{fill:var(--dia)}
+.vchart .lpt.out{fill:var(--red)}
+.vchart .lpt.hl{r:6}
+.vend{fill:var(--muted);font-size:11px;font-weight:600}
+.vref{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 4;opacity:.7}
+.vhit{fill:transparent;cursor:crosshair}
+.vhit:focus{outline:none}
+.vnone{padding:28px 4px;text-align:center}
+.vtable .badge{margin-left:4px}
+.vfs{border:1px solid var(--line);border-radius:10px;padding:10px 12px 12px;margin:0;display:grid;gap:10px}
+.vfs legend{font-weight:650;padding:0 6px}
+.vtin{display:flex;gap:6px}.vtin input{flex:1;min-width:0}.vtin select{width:auto}
+@media (max-width:980px){.vcharts{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){.vcharts-h .seg button{padding:6px 9px;min-height:34px}.vlegend{gap:10px}}
+@media (max-width:820px){.vtiles{grid-template-columns:repeat(2,minmax(0,1fr))}.vval{font-size:24px}}

@@ -61,6 +61,15 @@ async def shot(pg, name):
     print("wrote", path.relative_to(ROOT))
 
 
+async def vitals(pg, name):
+    """Jane's Vitals tab: blood pressure easing after a medication change."""
+    await pg.evaluate("localStorage.setItem('mv.tempUnit', 'F')")
+    await nav(pg, "Patients")
+    await click(pg, "a.pcard", "Jane Doe")
+    await click(pg, ".ptabs a", "Vitals")
+    await shot(pg, name)
+
+
 async def compare(pg, name):
     """Prior and current knee MRI side by side, linked, a few slices in."""
     await nav(pg, "Patients")
@@ -135,6 +144,13 @@ async def capture(demo):
         await shot(pg, "upload")
         await nav(pg, "Settings")
         await shot(pg, "settings")
+        await vitals(pg, "vitals")
+        await pg.click("#vtadd")
+        await pg.wait_for_timeout(500)
+        await pg.fill("[name=systolic]", "126")
+        await pg.fill("[name=diastolic]", "79")
+        await pg.fill("[name=pulse]", "68")
+        await shot(pg, "vitals-add")
         await ctx.close()
 
         # Phone (PWA layout)
@@ -159,6 +175,7 @@ async def capture(demo):
         await compare(pg, "mobile-compare")
         await nav(pg, "Backups")
         await shot(pg, "mobile-backups")
+        await vitals(pg, "mobile-vitals")
         await ctx.close()
         await browser.close()
 

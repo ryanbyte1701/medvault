@@ -42,6 +42,11 @@ a USB disk.
   card), FHIR JSON, C-CDA XML, HL7 or CSV, and MedVault reads it for you to
   check. Overdue and upcoming vaccines show on the tab and the home page. See
   [VacTrack](#vactrack).
+- **Vitals**: a Vitals tab in each patient record for blood pressure
+  (systolic/diastolic, pulse), SpO2 and body temperature readings. Each reading
+  is labeled against common adult ranges and each measure is graphed over time.
+  Out-of-range readings from the last two weeks show on the home page. See
+  [Vitals](#vitals).
 - **Compare side by side**: put two studies of the same patient next to each
   other (prior on the left, current on the right). Suggested matches come first:
   same type of scan and body part, closest in time. Zoom, pan, window/level,
@@ -182,6 +187,44 @@ Open a patient and choose the **Vaccines** tab.
 <tr>
 <td width="50%"><img src="docs/screenshots/vaccines.png" alt="Vaccines tab with a tetanus booster overdue and doses grouped by vaccine"><br><sub><b>VacTrack.</b> Doses by vaccine, what is due, lots and where each was given.</sub></td>
 <td width="50%"><img src="docs/screenshots/vaccines-review.png" alt="Reviewing doses read from a vaccine card"><br><sub><b>Upload records.</b> A vaccine card read, ready to check.</sub></td>
+</tr>
+</table>
+
+## Vitals
+
+Open a patient and choose the **Vitals** tab.
+
+- **Add reading** records one sitting: any of blood pressure (systolic and
+  diastolic, with arm and position), pulse, SpO2 and temperature (°F or °C,
+  and where it was taken), plus a note. Leave out what you did not measure.
+  Values outside what a person can have (a systolic of 400, 98.6 typed as °C)
+  are refused with a hint.
+- The tiles at the top show the latest of each measure and its label, and the
+  30-day average blood pressure. Labels are for adults at rest:
+
+  | Measure | Ranges |
+  | --- | --- |
+  | Blood pressure (2025 AHA/ACC) | Normal under 120/80 · Elevated 120-129 and under 80 · Stage 1 130-139 or 80-89 · Stage 2 140/90 and up · Severe over 180 or over 120 · Low under 90/60. The higher category of the two numbers wins. |
+  | SpO2 | Normal 95-100% · Low 90-94% · Very low under 90% |
+  | Temperature | Normal 35.0-37.4 °C (95.0-99.3 °F) · Slightly raised 37.5-37.9 °C · Fever from 38.0 °C (100.4 °F) · High fever from 39.5 °C (103.1 °F) |
+  | Pulse | Normal resting 60-100 bpm |
+
+  These are general ranges, not medical advice; your doctor may set other targets.
+- **Over time** has one chart per measure (7 days to all), with the normal range
+  shaded and out-of-range points in red. Hover or tab to a point for the whole
+  reading. Every reading is also in the table below, and **Edit** changes or
+  deletes one. Temperatures show in °F or °C as you choose (kept on the device).
+- If the latest blood pressure (stage 2, severe or low), SpO2 (under 95%) or
+  temperature (fever or low) from the last 14 days is out of range, the tab and
+  the home page say so.
+- **Export CSV** downloads every reading. Readings are sealed with the vault key
+  like everything else, and are part of backups, key changes and
+  `tools/restore.py` (which writes `vitals.csv` per patient).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/vitals.png" alt="Vitals tab with latest blood pressure, pulse, SpO2 and temperature and their charts"><br><sub><b>Vitals.</b> Latest readings with their ranges, and each one over time.</sub></td>
+<td width="50%"><img src="docs/screenshots/vitals-add.png" alt="Adding a blood pressure reading"><br><sub><b>Add reading.</b> Fill in only what you measured.</sub></td>
 </tr>
 </table>
 
@@ -705,6 +748,11 @@ https entries match scheme, host and port exactly.
 | POST | `/api/patients/{id}/vaccines/dose` | `{vaccine, date, cvx?, groups?, dose_number?, lot?, manufacturer?, site?, route?, given_by?, location?, next_due?, series_complete?, notes?}` |
 | GET/PUT/DELETE | `/api/vaccines/{id}` | a dose, or a draft import (PUT `{doses, save: true}` saves it) |
 | GET | `/api/patients/{id}/vaccines/export.csv` | every saved dose |
+| GET | `/api/vitals/info` | Vitals: arms, positions, temperature sites, labels and ranges |
+| GET | `/api/patients/{id}/vitals` | `{readings, latest: {bp, pulse, spo2, temp}, alerts, avg30}`; each reading has `bp_category`, `spo2_level`, `temp_level`, `pulse_level` |
+| POST | `/api/patients/{id}/vitals` | `{taken_at: "2026-12-09T07:30", systolic?, diastolic?, pulse?, spo2?, temp?, temp_unit?: "C"\|"F", temp_site?, arm?, position?, device?, notes?}` (at least one measure) |
+| GET/PUT/DELETE | `/api/vitals/{id}` | one reading (PUT changes only the fields sent) |
+| GET | `/api/patients/{id}/vitals/export.csv` | every reading, oldest first |
 | GET | `/api/labs/info` | LabsVault: OCR available?, known labs, analyte catalog (`key`, `name`, `loinc`, `panel`) |
 | POST | `/api/patients/{id}/labs/upload` | multipart `file` (one PDF or photo) → draft report with parsed `rows`, `warnings` |
 | GET/POST | `/api/patients/{id}/labs/reports` | list / create a hand-entered report `{lab?, collected?, rows?, save?}` |
