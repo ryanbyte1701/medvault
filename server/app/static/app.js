@@ -1578,7 +1578,7 @@ async function restoreDialog({ file, targets }) {
 // ------------------------------------------------------------------ settings
 // ------------------------------------------------------------------ activity log
 const ACT_ICON = { auth: I.key, vault: I.lock, patient: I.users, study: I.scan, file: I.file, backup: I.cloud, sso: I.shield, activity: I.activity, ai: I.info, lab: I.pdf, dental: I.tooth, vaccine: I.syringe, vital: I.heart };
-const CLIENT = { web: "Web", android: "Android app", api: "API", system: "MedVault" };
+const CLIENT = { web: "Web", android: "Android app", ios: "iPhone/iPad app", api: "API", system: "MedVault" };
 const DETAIL_LABELS = { method: "Method", reason: "Reason", attempted_username: "Username tried", provider: "Provider", email: "Account", filename: "File", previous_filename: "Was named",
   filenames: "Files", files: "Files", bytes: "Size", duplicates: "Already in vault", skipped: "Skipped", how: "How", new_study: "New study", changed: "Changed fields", previous_name: "Was named",
   studies: "Studies", target_name: "Destination", target_type: "Type", trigger: "Trigger", message: "Result", mode: "Mode", source: "Source", backup_created: "Backup from",
