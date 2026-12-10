@@ -456,6 +456,8 @@ def _client_kind(request: Request | None, u: dict | None) -> str:
     ua = request.headers.get("user-agent", "")
     if "MedVault-Android" in ua or "ScanVault-Android" in ua or "okhttp" in ua.lower():
         return "android"
+    if "MedVault-iOS" in ua:
+        return "ios"
     if u and u.get("via") == "bearer":
         return "api"
     return "web"
