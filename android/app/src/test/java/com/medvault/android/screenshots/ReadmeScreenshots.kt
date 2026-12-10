@@ -122,6 +122,13 @@ class ReadmeScreenshots {
         shot("android-viewer")
     }
 
+    @Test fun vitals() {
+        signedIn()
+        clickAny("Jane Doe")
+        clickAny("Vitals (")
+        shot("android-vitals")
+    }
+
     @Test fun settings() {
         signedIn()
         compose.onNode(hasContentDescription("Settings")).performClick()

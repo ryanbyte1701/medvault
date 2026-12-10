@@ -17,7 +17,12 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -80,6 +85,7 @@ fun PatientsScreen(
     onOpen: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenActivity: () -> Unit = {},
+    onOpenVitals: (String) -> Unit = onOpen,
 ) {
     val vm: PatientsViewModel = viewModel { PatientsViewModel(container) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -122,6 +128,9 @@ fun PatientsScreen(
                 val filtered = patients.filter {
                     query.isBlank() || it.name.contains(query, true) || (it.mrn?.contains(query, true) == true)
                 }
+                // Needs attention: latest vitals from the last two weeks that are out of range.
+                val alerts = patients.filter { it.vitalAlerts.isNotEmpty() }
+                if (alerts.isNotEmpty() && query.isBlank()) VitalAlerts(alerts, onOpenVitals)
                 if (filtered.isEmpty()) {
                     EmptyState(if (patients.isEmpty()) "No patients yet. Add one to start storing scans." else "No matches.")
                 } else {
@@ -130,6 +139,9 @@ fun PatientsScreen(
                             ListItem(
                                 leadingContent = { Icon(Icons.Default.Person, null) },
                                 headlineContent = { Text(p.name) },
+                                trailingContent = if (p.vitalAlerts.isEmpty()) null else ({
+                                    Icon(Icons.Default.MonitorHeart, "Vitals out of range", tint = MaterialTheme.colorScheme.error)
+                                }),
                                 supportingContent = {
                                     Text(listOfNotNull(
                                         p.dateOfBirth?.let { "DOB $it" },
@@ -153,6 +165,35 @@ fun PatientsScreen(
             onDismiss = { showAdd = false },
             onSave = { input -> vm.create(input).map { } },
         )
+    }
+}
+
+/** Patients whose latest vitals are out of range, each opening their Vitals tab. */
+@Composable
+private fun VitalAlerts(patients: List<Patient>, onOpen: (String) -> Unit) {
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Text(
+                "Needs attention",
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            patients.forEach { p ->
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = { Icon(Icons.Default.MonitorHeart, null, tint = MaterialTheme.colorScheme.onErrorContainer) },
+                    headlineContent = { Text("${p.name}: ${p.vitalAlerts.joinToString(", ")}", color = MaterialTheme.colorScheme.onErrorContainer) },
+                    supportingContent = {
+                        Text("Latest vitals in the last two weeks are out of range.", color = MaterialTheme.colorScheme.onErrorContainer)
+                    },
+                    modifier = Modifier.clickable(onClickLabel = "Open vitals") { onOpen(p.id) },
+                )
+            }
+        }
     }
 }
 

@@ -194,3 +194,20 @@ def test_vitals_actions_reach_the_activity_log(vault, monkeypatch):
     from app import audit
 
     assert audit.label("vital.create") == "Added a vitals reading"
+
+
+def test_full_payload_with_nulls(vault):
+    """The Android app sends every field on add and edit, blanks as null, so an
+    edit that empties a field clears it."""
+    c, B, _ = vault
+    p = _patient(c, B)
+    blank = {k: None for k in ("systolic", "diastolic", "pulse", "spo2", "temp", "temp_site", "arm", "position", "device", "notes")}
+    r = c.post(f"/api/patients/{p['id']}/vitals", headers=B, json={**blank, "taken_at": "2026-12-08T21:00", "systolic": 150, "diastolic": 95,
+                                                                   "arm": "left", "temp": 100.9, "temp_unit": "F", "temp_site": "oral"})
+    assert r.status_code == 200, r.text
+    v = r.json()
+    assert v["bp_category"] == "stage2" and v["temp_level"] == "fever" and v["arm"] == "left" and v["temp_unit"] == "F"
+    r = c.put(f"/api/vitals/{v['id']}", headers=B, json={**blank, "taken_at": "2026-12-08T21:00", "spo2": 97})
+    assert r.status_code == 200, r.text
+    e = r.json()
+    assert e["spo2"] == 97 and e.get("systolic") is None and e.get("temp_c") is None and e.get("arm") is None and e.get("temp_site") is None

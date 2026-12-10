@@ -70,6 +70,19 @@ import androidx.compose.material3.Tab
 import com.medvault.android.ui.labs.LabsOverview
 import com.medvault.android.ui.labs.LabsTabContent
 import com.medvault.android.ui.labs.LabsViewModel
+import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import com.medvault.android.data.VitalReading
+import com.medvault.android.data.VitalsOverview
+import com.medvault.android.ui.vitals.VitalForm
+import com.medvault.android.ui.vitals.VitalReadingDialog
+import com.medvault.android.ui.vitals.VitalsTabContent
+import com.medvault.android.ui.vitals.VitalsViewModel
+import com.medvault.android.ui.vitals.defaultTempUnit
+import com.medvault.android.ui.vitals.exportVitals
+import com.medvault.android.ui.vitals.unitFor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -125,8 +138,11 @@ class PatientDetailViewModel(private val container: AppContainer, private val pa
     }
 }
 
-/** The two halves of a patient record. */
-enum class PatientTab { Scans, Labs }
+/** The tabs of a patient record. */
+enum class PatientTab { Scans, Labs, Vitals }
+
+/** Stands in for "a new reading" while the add dialog is open. */
+private val NEW_READING = VitalReading(id = "")
 
 /** Lab report PDFs are filed in a study of this modality; they are reached from the Labs tab. */
 private const val LAB_MODALITY = "LAB"
@@ -143,8 +159,14 @@ fun PatientDetailScreen(
     onOpenLabReport: (String) -> Unit = {},
     onOpenLabTrend: (String) -> Unit = {},
 ) {
+    val context = LocalContext.current
     val vm: PatientDetailViewModel = viewModel(key = "patient-$patientId") { PatientDetailViewModel(container, patientId) }
     val labsVm: LabsViewModel = viewModel(key = "labs-$patientId") { LabsViewModel(container, patientId) }
+    val vitalsVm: VitalsViewModel = viewModel(key = "vitals-$patientId") { VitalsViewModel(container, patientId) }
+    val vitals by vitalsVm.state.collectAsStateWithLifecycle()
+    val savedUnit by vitalsVm.savedUnit.collectAsStateWithLifecycle()
+    // The reading being edited, or NEW_READING while the add dialog is open.
+    var editing by remember { mutableStateOf<VitalReading?>(null) }
     val state by vm.state.collectAsStateWithLifecycle()
     val importing by vm.importing.collectAsStateWithLifecycle()
     val labs by labsVm.state.collectAsStateWithLifecycle()
@@ -158,11 +180,12 @@ fun PatientDetailScreen(
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
-    // Both tabs load up front, so their counts are right and switching is instant.
+    // Every tab loads up front, so their counts are right and switching is instant.
     LaunchedEffect(session) {
         if (session == SessionState.Ready) {
             vm.load()
             labsVm.load()
+            vitalsVm.load()
         }
     }
 
@@ -180,6 +203,7 @@ fun PatientDetailScreen(
     LaunchedEffect(vm) { for (m in vm.messages) snackbar.showSnackbar(m) }
     LaunchedEffect(labsVm) { for (m in labsVm.messages) snackbar.showSnackbar(m) }
     LaunchedEffect(labsVm) { for (id in labsVm.openReview) onOpenLabReport(id) }
+    LaunchedEffect(vitalsVm) { for (m in vitalsVm.messages) snackbar.showSnackbar(m) }
 
     val patientName = (state as? Loadable.Loaded<PatientDetail>)?.value?.patient?.name
 
@@ -208,6 +232,16 @@ fun PatientDetailScreen(
                                 importPicker.launch(arrayOf("application/zip", "application/dicom", "application/octet-stream", "*/*"))
                             },
                         )
+                        if (tab == PatientTab.Vitals && (vitals as? Loadable.Loaded<VitalsOverview>)?.value?.readings?.isNotEmpty() == true) {
+                            DropdownMenuItem(
+                                text = { Text("Export vitals (CSV)") },
+                                leadingIcon = { Icon(Icons.Default.Share, null) },
+                                onClick = {
+                                    menu = false
+                                    exportVitals(context, container, vitalsVm, patientName.orEmpty(), scope, snackbar)
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Activity") },
                             leadingIcon = { Icon(Icons.Default.History, null) },
@@ -242,6 +276,11 @@ fun PatientDetailScreen(
                     icon = { Icon(Icons.Default.UploadFile, null) },
                     text = { Text("Lab report") },
                 )
+                PatientTab.Vitals -> ExtendedFloatingActionButton(
+                    onClick = { editing = NEW_READING },
+                    icon = { Icon(Icons.Default.Add, null) },
+                    text = { Text("Reading") },
+                )
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -250,6 +289,9 @@ fun PatientDetailScreen(
             val scans = detail.studies.filter { it.modality != LAB_MODALITY }
             val labCount = (labs as? Loadable.Loaded<LabsOverview>)?.value?.reports?.count { !it.isDraft }
                 ?: detail.patient.labReportCount
+            val vitalsLoaded = (vitals as? Loadable.Loaded<VitalsOverview>)?.value
+            val vitalCount = vitalsLoaded?.readings?.size ?: detail.patient.vitalCount
+            val vitalAlerts = vitalsLoaded?.alerts?.size ?: detail.patient.vitalAlerts.size
             Column(Modifier.padding(padding)) {
                 if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())
                 PatientHeader(detail.patient)
@@ -266,17 +308,42 @@ fun PatientDetailScreen(
                         icon = { Icon(Icons.Default.Science, null) },
                         text = { Text("Labs ($labCount)") },
                     )
+                    Tab(
+                        selected = tab == PatientTab.Vitals,
+                        onClick = { tab = PatientTab.Vitals },
+                        icon = {
+                            BadgedBox(badge = { if (vitalAlerts > 0) Badge { Text("$vitalAlerts") } }) {
+                                Icon(Icons.Default.MonitorHeart, if (vitalAlerts > 0) "$vitalAlerts out of range" else null)
+                            }
+                        },
+                        text = { Text("Vitals ($vitalCount)") },
+                    )
                 }
                 when (tab) {
                     PatientTab.Scans -> ScansTab(scans, onOpenStudy)
                     PatientTab.Labs -> LoadableContent(labs, onRetry = labsVm::load) { o ->
                         LabsTabContent(o, labUploading, onOpenLabReport, onOpenLabTrend)
                     }
+                    PatientTab.Vitals -> LoadableContent(vitals, onRetry = vitalsVm::load) { o ->
+                        VitalsTabContent(o, unitFor(savedUnit, o), onUnit = vitalsVm::setUnit, onEdit = { editing = it })
+                    }
                 }
             }
         }
     }
 
+    editing?.let { r ->
+        val o = (vitals as? Loadable.Loaded<VitalsOverview>)?.value
+        val unit = if (o != null) unitFor(savedUnit, o) else defaultTempUnit(savedUnit, null)
+        val isNew = r === NEW_READING
+        VitalReadingDialog(
+            initial = if (isNew) VitalForm.new(java.time.LocalDateTime.now(), unit) else VitalForm.from(r, unit),
+            editing = !isNew,
+            onDismiss = { editing = null },
+            onSave = { input -> vitalsVm.save(r.takeUnless { isNew }, input).map { } },
+            onDelete = if (isNew) null else ({ vitalsVm.delete(r) }),
+        )
+    }
     if (showAdd) {
         AddStudyDialog(onDismiss = { showAdd = false }, onSave = { vm.createStudy(it).map { } })
     }
@@ -284,7 +351,7 @@ fun PatientDetailScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { GuardDialogTouches(); Text("Delete patient?") },
-            text = { Text("This removes the patient and all of their scans, lab results and files from the vault. Existing backups are not touched.") },
+            text = { Text("This removes the patient and all of their scans, lab results, vitals and files from the vault. Existing backups are not touched.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false

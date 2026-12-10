@@ -65,11 +65,21 @@ patient data. They are rendered by the screenshot tests described under [Buildin
   (text, images and where it will go) before anything is sent; nothing goes out until you tick
   "Send this" and tap Send. The AI provider's API key is set up in the web app and never reaches
   the phone. Answers carry a "not medical advice" notice; Copy marks the clipboard as sensitive.
-- **Lab results (LabsVault)**: each patient has two tabs, **Scans** and **Labs**. The Labs tab
+- **Lab results (LabsVault)**: each patient has the tabs **Scans**, **Labs** and **Vitals**. The Labs tab
   shows every lab test with its latest value, flag and a sparkline. Upload a Labcorp, Quest or Sonora Quest report PDF (or a photo of
   one); the server reads it and the app shows a review screen where you correct values, ranges and
   flags, untick rows and pick the right test before saving. Each test opens a trend chart with
   the reference range shaded and out-of-range results marked ▲/▼. Needs a server with LabsVault.
+- **Vitals**: blood pressure (with arm and position), pulse, SpO2 and temperature readings, typed
+  in from a home cuff, a pulse oximeter or a thermometer (one reading holds whatever was measured
+  at that sitting). The tab shows the latest of each with its label against adult ranges (2025
+  AHA/ACC blood pressure categories, SpO2 95% and up, fever from 38.0 °C / 100.4 °F, pulse
+  60-100) and the 30-day blood pressure average, then one chart per measure over 7 days to all
+  time (normal range shaded, 130/80 and fever lines dashed, out-of-range points red with ▲/▼; tap
+  a point for its values), then every reading (tap to edit or delete). Temperatures show in °F or
+  °C, picked on the phone. **Export vitals (CSV)** in the menu hands the file to another app.
+  Latest readings from the last two weeks that are out of range show on the tab and under
+  **Needs attention** at the top of the patient list. Needs a server with Vitals.
 
 Encryption and the Google Drive / Box / SFTP backups all happen on the server. The phone never
 stores the vault passphrase or recovery key.
@@ -139,6 +149,9 @@ The app expects these endpoints (all JSON, `Authorization: Bearer <token>`, erro
 | GET/POST | `/api/patients/{id}/labs/reports` | list / create a hand-entered report |
 | POST | `/api/patients/{id}/labs/upload` | multipart `file`: one lab report PDF or photo → draft |
 | GET/PUT/DELETE | `/api/labs/reports/{id}` | review and save (`save: true`), or discard |
+| GET/POST | `/api/patients/{id}/vitals` | `{readings, latest, alerts, avg30, now}` / add a reading |
+| PUT/DELETE | `/api/vitals/{id}` | the app sends every field, blanks as `null`, so an emptied field is cleared |
+| GET | `/api/patients/{id}/vitals/export.csv` | every reading, oldest first |
 
 A locked vault answers data endpoints with HTTP 423 `{"code": "locked"}`; the app then shows the unlock dialog.
 
