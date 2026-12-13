@@ -65,6 +65,11 @@ data class Patient(
     @SerialName("scan_count") val scanCount: Int? = null,
     @SerialName("lab_report_count") val labReportCount: Int = 0,
     @SerialName("lab_draft_count") val labDraftCount: Int = 0,
+    @SerialName("vital_count") val vitalCount: Int = 0,
+    /** When the newest vitals reading was taken, "2026-12-09T07:30". */
+    @SerialName("vital_last") val vitalLast: String? = null,
+    /** Out-of-range latest vitals from the last 14 days, e.g. "blood pressure 152/96". */
+    @SerialName("vital_alerts") val vitalAlerts: List<String> = emptyList(),
 )
 
 @Serializable
@@ -389,3 +394,115 @@ data class LabReportUpdate(
     val save: Boolean = false,
     @SerialName("import_previous") val importPrevious: Boolean = true,
 )
+
+// --- Vitals --------------------------------------------------------------------------------
+
+/**
+ * One sitting's vitals: any of blood pressure (with pulse), SpO2 and temperature, taken at
+ * [takenAt] (local time, "2026-12-09T07:30"). The server labels each measure against adult
+ * ranges; the label keys are explained by [VitalLabels].
+ *
+ * Temperatures are kept in °C ([tempC]) with the unit they were typed in ([tempUnit]);
+ * the server also sends [tempF].
+ */
+@Serializable
+data class VitalReading(
+    val id: String,
+    @SerialName("patient_id") val patientId: String? = null,
+    @SerialName("taken_at") val takenAt: String = "",
+    val systolic: Int? = null,
+    val diastolic: Int? = null,
+    val pulse: Int? = null,
+    val spo2: Int? = null,
+    @SerialName("temp_c") val tempC: Double? = null,
+    @SerialName("temp_f") val tempF: Double? = null,
+    @SerialName("temp_unit") val tempUnit: String? = null,
+    @SerialName("temp_site") val tempSite: String? = null,
+    val arm: String? = null,
+    val position: String? = null,
+    /** The device that took the reading (a cuff model, a watch); free text. */
+    val device: String? = null,
+    val notes: String? = null,
+    @SerialName("bp_category") val bpCategory: String? = null,
+    @SerialName("spo2_level") val spo2Level: String? = null,
+    @SerialName("temp_level") val tempLevel: String? = null,
+    @SerialName("pulse_level") val pulseLevel: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+) {
+    val hasBp: Boolean get() = systolic != null && diastolic != null
+
+    /** The temperature in [unit] ("C" or "F"). */
+    fun temp(unit: String): Double? = if (tempC == null) null else if (unit == "F") tempF ?: (tempC * 9 / 5 + 32) else tempC
+}
+
+/** The newest reading that has each measure. */
+@Serializable
+data class VitalsLatest(
+    val bp: VitalReading? = null,
+    val pulse: VitalReading? = null,
+    val spo2: VitalReading? = null,
+    val temp: VitalReading? = null,
+)
+
+/** Averages over the last [days] days. */
+@Serializable
+data class VitalsAverage(
+    val days: Int = 30,
+    val systolic: Double? = null,
+    val diastolic: Double? = null,
+    val pulse: Double? = null,
+    val spo2: Double? = null,
+    @SerialName("temp_c") val tempC: Double? = null,
+    @SerialName("bp_count") val bpCount: Int = 0,
+    val count: Int = 0,
+    @SerialName("bp_category") val bpCategory: String? = null,
+)
+
+/** GET /api/patients/{id}/vitals: every reading (newest first), the latest of each, alerts. */
+@Serializable
+data class VitalsOverview(
+    val readings: List<VitalReading> = emptyList(),
+    val latest: VitalsLatest = VitalsLatest(),
+    /** Measures whose latest reading is out of range, e.g. "SpO2 91%". */
+    val alerts: List<String> = emptyList(),
+    val avg30: VitalsAverage = VitalsAverage(),
+    /** The server's local time, which [VitalReading.takenAt] is relative to. */
+    val now: String? = null,
+)
+
+/**
+ * A reading to add or a full replacement for an edit. Blank fields are sent as null, so an
+ * edit that empties a field clears it on the server. Temperature is sent in [tempUnit].
+ * A source other than typing by hand (an import from a watch or Health Connect) can build
+ * this too and fill [device].
+ */
+data class VitalInput(
+    val takenAt: String,
+    val systolic: Int? = null,
+    val diastolic: Int? = null,
+    val pulse: Int? = null,
+    val spo2: Int? = null,
+    val temp: Double? = null,
+    val tempUnit: String = "C",
+    val tempSite: String? = null,
+    val arm: String? = null,
+    val position: String? = null,
+    val device: String? = null,
+    val notes: String? = null,
+) {
+    fun toJson(): JsonObject = kotlinx.serialization.json.buildJsonObject {
+        fun p(k: String, v: Any?) = put(k, when (v) {
+            null -> kotlinx.serialization.json.JsonNull
+            is Number -> kotlinx.serialization.json.JsonPrimitive(v)
+            else -> kotlinx.serialization.json.JsonPrimitive(v.toString())
+        })
+        p("taken_at", takenAt)
+        p("systolic", systolic); p("diastolic", diastolic); p("pulse", pulse); p("spo2", spo2)
+        p("temp", temp)
+        if (temp != null) p("temp_unit", tempUnit)
+        p("temp_site", tempSite?.takeIf { temp != null })
+        p("arm", arm?.takeIf { systolic != null }); p("position", position?.takeIf { systolic != null })
+        p("device", device); p("notes", notes)
+    }
+}

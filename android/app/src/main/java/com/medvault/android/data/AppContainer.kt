@@ -127,6 +127,9 @@ class AppContainer(val context: Context) {
         }
     }
 
+    /** Device settings of the Vitals tab (the temperature unit). */
+    val vitalsPrefs = com.medvault.android.data.crypto.EncryptedPrefs(context, "vitals")
+
     private suspend fun pushTheme(settings: ThemeSettings) {
         api.savePrefs(ServerPrefs(theme = settings.mode.wire, darkColor = settings.darkColor))
     }

@@ -284,6 +284,29 @@ class ApiClient(
 
     suspend fun deleteLabReport(id: String) = sendNoContent("DELETE", "api/labs/reports/${seg(id)}", null)
 
+    // --- Vitals ---------------------------------------------------------------------------
+
+    suspend fun vitals(patientId: String): VitalsOverview =
+        get("api/patients/${seg(patientId)}/vitals", VitalsOverview.serializer())
+
+    suspend fun createVital(patientId: String, input: VitalInput): VitalReading =
+        send("POST", "api/patients/${seg(patientId)}/vitals", jsonBody(input.toJson(), JsonObject.serializer()), VitalReading.serializer())
+
+    /** Replaces every field of the reading with [input] (blank fields are cleared). */
+    suspend fun updateVital(id: String, input: VitalInput): VitalReading =
+        send("PUT", "api/vitals/${seg(id)}", jsonBody(input.toJson(), JsonObject.serializer()), VitalReading.serializer())
+
+    suspend fun deleteVital(id: String) = sendNoContent("DELETE", "api/vitals/${seg(id)}", null)
+
+    /** Streams the patient's readings as CSV (oldest first) into [sink]. */
+    suspend fun exportVitalsCsv(patientId: String, sink: (InputStream) -> Unit) = withContext(Dispatchers.IO) {
+        val response = http.newCall(request("GET", "api/patients/${seg(patientId)}/vitals/export.csv", null)).await()
+        response.use {
+            if (!it.isSuccessful) throw errorFor(it)
+            sink(it.body!!.byteStream())
+        }
+    }
+
     // --- Plumbing ------------------------------------------------------------------------
 
     private fun seg(id: String): String = java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20")
