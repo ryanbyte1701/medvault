@@ -1,0 +1,62 @@
+name: Apple CI
+
+on:
+  push:
+    branches: [main]
+    paths: ["apple/**", ".github/workflows/apple.yml"]
+  pull_request:
+    paths: ["apple/**", ".github/workflows/apple.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apple
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Pick a simulator
+        id: sim
+        run: |
+          xcodebuild -version
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devs = json.load(sys.stdin)["devices"]
+          ios = sorted((k for k in devs if "iOS" in k), key=lambda k: [int(x) for x in k.rsplit("iOS-", 1)[1].split("-")])
+          for runtime in reversed(ios):
+              for d in devs[runtime]:
+                  if d["name"].startswith("iPhone"):
+                      print(d["udid"]); sys.exit()
+          ')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - name: Build and run unit tests
+        run: |
+          mkdir -p build
+          xcodebuild test \
+            -project MedVault.xcodeproj -scheme MedVault \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | tee build/xcodebuild.log | grep -E "error:|warning: .*(deprecated|unused)|Test Suite|Executed|\*\* " || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" build/xcodebuild.log
+      - name: Build for iPad and Mac (Designed for iPad)
+        run: |
+          set -o pipefail
+          xcodebuild build -project MedVault.xcodeproj -scheme MedVault \
+            -destination "generic/platform=iOS" -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO | grep -E "error:|\*\* " || true
+          test -d build-device/Build/Products/Debug-iphoneos/MedVault.app
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: xcodebuild-log
+          path: apple/build/xcodebuild.log
+          if-no-files-found: ignore
