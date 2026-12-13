@@ -45,8 +45,11 @@ a USB disk.
 - **Vitals**: a Vitals tab in each patient record for blood pressure
   (systolic/diastolic, pulse), SpO2 and body temperature readings. Each reading
   is labeled against common adult ranges and each measure is graphed over time.
-  Out-of-range readings from the last two weeks show on the home page. See
-  [Vitals](#vitals).
+  Out-of-range readings from the last two weeks show on the home page. Import
+  them from watches, rings and cuffs: Health Connect sync in the Android app
+  (Samsung Galaxy Watch and Ring, Fitbit and Pixel Watch, Garmin, Oura,
+  Ultrahuman, RingConn, Withings, Omron and more), an Apple Health export
+  (Apple Watch, iPhone), or a CSV. See [Vitals](#vitals).
 - **Compare side by side**: put two studies of the same patient next to each
   other (prior on the left, current on the right). Suggested matches come first:
   same type of scan and body part, closest in time. Zoom, pan, window/level,
@@ -221,10 +224,51 @@ Open a patient and choose the **Vitals** tab.
   like everything else, and are part of backups, key changes and
   `tools/restore.py` (which writes `vitals.csv` per patient).
 
+### Vitals from watches, rings and cuffs
+
+**Import** on the Vitals tab, or Health Connect in the Android app, brings in
+blood pressure, SpO2, body temperature and resting heart rate recorded by other
+devices and apps:
+
+| From | How |
+| --- | --- |
+| Android: Samsung Health (Galaxy Watch, Galaxy Ring), Fitbit and Pixel Watch, Garmin Connect, Oura, Ultrahuman, RingConn, Withings, OMRON connect and any other app that shares with Health Connect | In the MedVault Android app, open the patient, then **⋮ > Health Connect (vitals)**, allow access and **Sync now**. It syncs again when you open the app, and every few hours in the background if Health Connect allows it. |
+| Apple Watch, iPhone and apps that write to Apple Health (Withings, Omron, Oura, Garmin and others) | In the Health app, tap your picture, then **Export All Health Data**. Upload export.zip (or the export.xml in it) with **Import**. Exports of several gigabytes are fine: the file is streamed and only vitals are kept. |
+| A cuff's app (Omron Connect, Withings, Qardio), a spreadsheet, or MedVault's own **Export CSV** | **Import** a CSV whose first row names columns such as Date, Time, Systolic, Diastolic, Pulse, SpO2 and Temperature. US and European dates both work. |
+
+What is kept, so a watch does not bury the tab: every blood pressure and body
+temperature reading; SpO2 spot checks, or one **daily average** (with the
+lowest value) when a watch or ring measures all night; resting heart rate once
+a day. Continuous heart rate, steps and skin or wrist temperature (a change from
+your baseline, not a body temperature) are left out.
+
+- A file import shows what it found and how much is new before anything is
+  saved. Importing or syncing the same data again adds nothing. The same cuff
+  reading arriving through two apps is added once. A reading you edit keeps
+  your edit, and a reading you delete stays deleted, through later syncs.
+- Imported readings show where they came from ("Oura via Health Connect").
+  **Import > Imported** lists each file and sync, and **Remove** takes out
+  everything one of them added.
+- Nothing goes to a cloud service: the phone reads Health Connect and sends
+  the readings straight to your server, where they are sealed with the vault
+  key like everything else. The file you upload is read in an encrypted
+  scratch file and not kept.
+
+Why not log in to Garmin, Fitbit, Oura and others directly? Their web APIs need a
+developer app registered by each server owner (Oura, the Garmin personal API),
+a security review (Google Health API, which replaced the Fitbit Web API in
+November 2026), or do not exist (Apple Health). Their phone apps all share with
+Health Connect or Apple Health, which needs no account and keeps the data off
+other servers.
+
 <table>
 <tr>
 <td width="50%"><img src="docs/screenshots/vitals.png" alt="Vitals tab with latest blood pressure, pulse, SpO2 and temperature and their charts"><br><sub><b>Vitals.</b> Latest readings with their ranges, and each one over time.</sub></td>
 <td width="50%"><img src="docs/screenshots/vitals-add.png" alt="Adding a blood pressure reading"><br><sub><b>Add reading.</b> Fill in only what you measured.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/vitals-import-review.png" alt="Reviewing an Apple Health export before importing it: 169 new readings from Oura, an Apple Watch, an Omron cuff and a thermometer"><br><sub><b>Import.</b> An Apple Health export, checked before anything is saved.</sub></td>
+<td width="50%"><img src="docs/screenshots/vitals-imported.png" alt="Vitals tab with readings from an Omron cuff, an Oura ring and an Apple Watch, and from a Galaxy Ring through Health Connect"><br><sub><b>Imported.</b> Cuff, watch and ring readings side by side.</sub></td>
 </tr>
 </table>
 
@@ -753,6 +797,11 @@ https entries match scheme, host and port exactly.
 | POST | `/api/patients/{id}/vitals` | `{taken_at: "2026-12-09T07:30", systolic?, diastolic?, pulse?, spo2?, temp?, temp_unit?: "C"\|"F", temp_site?, arm?, position?, device?, notes?}` (at least one measure) |
 | GET/PUT/DELETE | `/api/vitals/{id}` | one reading (PUT changes only the fields sent) |
 | GET | `/api/patients/{id}/vitals/export.csv` | every reading, oldest first |
+| POST | `/api/patients/{id}/vitals/sync` | From a phone: `{source: "health_connect"\|"healthkit"\|"other", readings: [{external_id, taken_at, systolic?, diastolic?, pulse?, spo2?, temp?, temp_unit?, temp_site?, arm?, position?, device?, app?, kind?: "daily", spo2_min?, spo2_samples?, notes?}]}`, at most 5,000 per call. Safe to repeat: returns `{added, updated, unchanged, duplicate, ignored, invalid, errors}` |
+| POST | `/api/patients/{id}/vitals/import` | multipart `file` (Apple Health export.zip / export.xml, or CSV): `{token, source, name, summary, result}`; nothing saved yet |
+| POST | `/api/patients/{id}/vitals/import/{token}` | saves a reviewed import (tokens last 30 minutes) |
+| GET | `/api/patients/{id}/vitals/imports` | each file import and phone sync, with its reading count and dates |
+| DELETE | `/api/patients/{id}/vitals/imports/{import_id}` | removes every reading that import (or sync) added |
 | GET | `/api/labs/info` | LabsVault: OCR available?, known labs, analyte catalog (`key`, `name`, `loinc`, `panel`) |
 | POST | `/api/patients/{id}/labs/upload` | multipart `file` (one PDF or photo) → draft report with parsed `rows`, `warnings` |
 | GET/POST | `/api/patients/{id}/labs/reports` | list / create a hand-entered report `{lab?, collected?, rows?, save?}` |

@@ -307,6 +307,10 @@ class ApiClient(
         }
     }
 
+    /** Sends readings from Health Connect; safe to repeat (the server dedupes on external ids). */
+    suspend fun syncVitals(patientId: String, request: VitalsSyncRequest): VitalsSyncResult =
+        send("POST", "api/patients/${seg(patientId)}/vitals/sync", jsonBody(request, VitalsSyncRequest.serializer()), VitalsSyncResult.serializer())
+
     // --- Plumbing ------------------------------------------------------------------------
 
     private fun seg(id: String): String = java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20")

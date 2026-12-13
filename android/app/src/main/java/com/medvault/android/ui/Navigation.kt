@@ -29,6 +29,7 @@ import com.medvault.android.ui.patients.PatientDetailScreen
 import com.medvault.android.ui.patients.PatientTab
 import androidx.navigation.NavHostController
 import com.medvault.android.ui.patients.PatientsScreen
+import com.medvault.android.ui.health.HealthConnectScreen
 import com.medvault.android.ui.settings.SettingsScreen
 import com.medvault.android.ui.studies.AiExplainScreen
 import com.medvault.android.ui.studies.StudyScreen
@@ -104,6 +105,20 @@ fun MedVaultNavHost(container: AppContainer) {
                 patientId = entry.arguments?.getString("patient"),
                 studyId = entry.arguments?.getString("study"),
                 title = entry.arguments?.getString("title"),
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable(
+            "health/{id}?name={name}",
+            arguments = listOf(
+                navArgument("id") { type = NavType.StringType },
+                navArgument("name") { type = NavType.StringType; nullable = true; defaultValue = null },
+            ),
+        ) { entry ->
+            HealthConnectScreen(
+                container,
+                patientId = entry.arguments!!.getString("id")!!,
+                patientName = entry.arguments?.getString("name")?.ifBlank { null } ?: "this patient",
                 onBack = { nav.popBackStack() },
             )
         }
@@ -226,5 +241,6 @@ private fun PatientRecord(nav: NavHostController, container: AppContainer, id: S
         initialTab = tab,
         onOpenLabReport = { nav.navigate("labreport/${enc(it)}") },
         onOpenLabTrend = { nav.navigate("labtrend/${enc(id)}/${enc(it)}") },
+        onOpenHealthConnect = { name -> nav.navigate("health/${enc(id)}?name=${enc(name)}") },
     )
 }
