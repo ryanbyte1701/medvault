@@ -389,3 +389,39 @@ data class LabReportUpdate(
     val save: Boolean = false,
     @SerialName("import_previous") val importPrevious: Boolean = true,
 )
+
+// --- Vitals sync (Health Connect) ------------------------------------------------------------
+
+/** One reading for POST /api/patients/{id}/vitals/sync. The server dedupes on [externalId]. */
+@Serializable
+data class SyncReading(
+    @SerialName("external_id") val externalId: String,
+    @SerialName("taken_at") val takenAt: String,
+    val systolic: Int? = null,
+    val diastolic: Int? = null,
+    val pulse: Int? = null,
+    val spo2: Int? = null,
+    val temp: Double? = null,
+    @SerialName("temp_unit") val tempUnit: String? = null,
+    @SerialName("temp_site") val tempSite: String? = null,
+    val arm: String? = null,
+    val position: String? = null,
+    val device: String? = null,
+    val app: String? = null,
+    val kind: String? = null,
+    @SerialName("spo2_min") val spo2Min: Int? = null,
+    @SerialName("spo2_samples") val spo2Samples: Int? = null,
+)
+
+@Serializable
+data class VitalsSyncRequest(val source: String, val readings: List<SyncReading>)
+
+@Serializable
+data class VitalsSyncResult(
+    val added: Int = 0,
+    val updated: Int = 0,
+    val unchanged: Int = 0,
+    val duplicate: Int = 0,
+    val ignored: Int = 0,
+    val invalid: Int = 0,
+)

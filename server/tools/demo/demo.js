@@ -256,6 +256,13 @@ const VR = (pat, daysAgo, hour, o) => db.vit.push({ id: id(), patient_id: pat.id
   // A cold three weeks ago: temperature and oxygen checked for a few days.
   [[24, 100.9, 96], [23, 101.6, 95], [22, 100.2, 96], [21, 99.1, 97], [20, 98.4, 98], [6, 98.2, 98]].forEach(([d, f, o]) =>
     VR(jane, d, 18, { temp_c: Math.round((f - 32) * 5 / 9 * 100) / 100, temp_unit: "F", temp_site: "oral", spo2: o, pulse: Math.round(f > 100 ? 92 : 76) }));
+  // Jane's ring: a nightly SpO2 average and resting heart rate through Health Connect for the last month.
+  for (let d = 30; d >= 1; d -= 1) {
+    const o = Math.round(96 + R() * 1.6 - (d >= 20 && d <= 24 ? 2 : 0));
+    db.vit.push({ id: id(), patient_id: jane.id, created_at: iso(d), updated_at: iso(d), taken_at: vLocal(new Date(now - d * 864e5).setHours(0, 0, 0, 0)).slice(0, 11) + "00:00",
+      kind: "daily", spo2: o, spo2_min: o - 3 - Math.round(R() * 2), spo2_samples: 280, pulse: Math.round(63 + R() * 4 + (d >= 20 && d <= 24 ? 6 : 0)),
+      source: "health_connect", app: "Oura", import_id: "sync-health_connect", import_name: "Health Connect", imported_at: vLocal(now - d * 864e5) });
+  }
   // Margaret: a few readings at home; the latest blood pressure is high.
   [[40, 136, 84], [26, 142, 86], [12, 138, 82], [3, 152, 92]].forEach(([d, s2, d2]) => VR(mom, d, 9, { systolic: s2, diastolic: d2, pulse: 64, arm: "right", position: "sitting", spo2: 95 }));
 }
@@ -434,6 +441,9 @@ async function req(method, path, body) {
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/vaccines\/dose$/)) && method === "POST") err(400, "Adding vaccinations is off in this preview");
   if ((m = url.match(/^\/api\/vaccines\/([^/]+)$/))) { const r = db.vax.find(x => x.id === m[1]) || err(404, "Vaccination record not found"); if (method !== "GET") err(400, "Editing is off in this preview"); return r; }
   if (url === "/api/vitals/info") return VIT;
+  if ((m = url.match(/^\/api\/patients\/([^/]+)\/vitals\/imports$/))) { findP(m[1]); const rs = db.vit.filter(x => x.patient_id === m[1] && x.import_id);
+    return rs.length ? [{ id: "sync-health_connect", source: "health_connect", source_label: "Health Connect", name: "Health Connect", readings: rs.length, first: rs.map(x => x.taken_at).sort()[0], last: rs.map(x => x.taken_at).sort().pop(), imported_at: rs.map(x => x.imported_at).sort().pop() }] : []; }
+  if (/^\/api\/patients\/[^/]+\/vitals\/(import|sync)/.test(url)) err(400, "Importing is off in this preview");
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/vitals$/))) { findP(m[1]); if (method === "POST") err(400, "Adding readings is off in this preview"); return vitOut(m[1]); }
   if ((m = url.match(/^\/api\/vitals\/([^/]+)$/))) { const r = db.vit.find(x => x.id === m[1]) || err(404, "Reading not found"); if (method !== "GET") err(400, "Editing is off in this preview"); return vitLabel(r); }
   if ((m = url.match(/^\/api\/patients\/([^/]+)\/dental$/))) { findP(m[1]); return dentalOut(m[1]); }

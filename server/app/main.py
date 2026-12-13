@@ -1155,7 +1155,7 @@ def _rekey(old: bytes, passphrase: str) -> bytes:
             fsync_dir(store.dir)
             c.execute("BEGIN IMMEDIATE")
             try:
-                for t, ctx in (("patients", "patient"), ("studies", "study"), ("lab_reports", "labreport"), ("lab_results", "labresult"), ("dental_records", "dental"), ("vaccine_records", "vaccine"), ("vital_readings", "vital")):
+                for t, ctx in (("patients", "patient"), ("studies", "study"), ("lab_reports", "labreport"), ("lab_results", "labresult"), ("dental_records", "dental"), ("vaccine_records", "vaccine"), ("vital_readings", "vital"), ("vital_ignored", "vitalignore")):
                     for r in c.execute(f"SELECT id, blob FROM {t}").fetchall():
                         d = unseal(old, r["blob"], f"{ctx}:{r['id']}")
                         c.execute(f"UPDATE {t} SET blob=? WHERE id=?", (seal(new, d, f"{ctx}:{r['id']}"), r["id"]))

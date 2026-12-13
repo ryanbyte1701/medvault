@@ -71,6 +71,14 @@ patient data. They are rendered by the screenshot tests described under [Buildin
   flags, untick rows and pick the right test before saving. Each test opens a trend chart with
   the reference range shaded and out-of-range results marked ▲/▼. Needs a server with LabsVault.
 
+- **Vitals from Health Connect**: in a patient's menu, **Health Connect (vitals)** syncs blood
+  pressure, SpO2, body temperature and resting heart rate from Health Connect to that patient's
+  Vitals on the server. That covers Samsung Health (Galaxy Watch, Galaxy Ring), Fitbit and Pixel
+  Watch, Garmin Connect, Oura, Ultrahuman, RingConn, Withings, OMRON connect and any other app
+  that shares with Health Connect. Read only; nothing is stored on the phone. A phone syncs to one
+  patient; it syncs when the app opens, and every few hours in the background where Health Connect
+  allows background reads. Needs a server with wearable import (the Vitals **Import** button).
+
 Encryption and the Google Drive / Box / SFTP backups all happen on the server. The phone never
 stores the vault passphrase or recovery key.
 

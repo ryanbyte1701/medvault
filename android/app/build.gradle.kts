@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.medvault.android"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.medvault.android"
@@ -86,6 +86,8 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.browser)
+    implementation(libs.androidx.health.connect)
+    implementation(libs.androidx.work.runtime)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)

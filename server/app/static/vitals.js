@@ -12,6 +12,8 @@ const TONE_ICON = { ok: "", warn: "▲ ", err: "▲ " };
 // A label always carries its word (and a glyph when out of range), never color alone.
 const lvl = (map, k) => k && map[k] ? `<span class="badge ${map[k].tone}">${k === "low" || k === "very_low" ? (map[k].tone === "ok" ? "" : "▼ ") : TONE_ICON[map[k].tone]}${esc(map[k].label)}</span>` : "";
 const fmtWhen = s => s ? `${fmtDate(s.slice(0, 10))}${s.length > 10 ? ` ${s.slice(11, 16)}` : ""}` : "";
+// A daily average (a watch or ring overnight) has a date, not a time.
+const whenOf = r => r.kind === "daily" ? `${fmtDate(r.taken_at.slice(0, 10))} · daily average${r.app ? ` · ${r.app}` : ""}` : fmtWhen(r.taken_at);
 const RANGES = [["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["365", "1 year"], ["all", "All"]];
 
 // Temperatures show in the unit you pick (kept on this device); the first time,
@@ -114,18 +116,19 @@ async function viewVitals(pid) {
   const L = d.latest, a = d.avg30;
   const rs = d.readings;
   const tile = (cls, title, val, unit, badge, r, extra = "") => `<div class="card vtile ${cls}"><div class="small muted">${esc(title)}</div>
-    ${r ? `<div class="vval">${val}<span class="vunit">${esc(unit)}</span></div><div>${badge}</div><div class="small muted">${esc(fmtWhen(r.taken_at))}${extra}</div>`
+    ${r ? `<div class="vval">${val}<span class="vunit">${esc(unit)}</span></div><div>${badge}</div><div class="small muted">${esc(whenOf(r))}${extra}</div>`
       : `<div class="vval none">–</div><div class="small muted">No reading yet</div>`}</div>`;
   m.innerHTML = `${mobileHead()}${patientHead(p, "vitals")}<div id="tabpanel" role="tabpanel" aria-labelledby="tab-vitals">
   <div class="section-h"><div><h2>Vitals</h2><p class="small muted">${rs.length ? `${rs.length} ${rs.length === 1 ? "reading" : "readings"} · last ${esc(fmtWhen(rs[0].taken_at))}` : "Nothing recorded yet"}</p></div>
     <div class="row">${rs.length ? `<a class="btn sm" href="/api/patients/${esc(p.id)}/vitals/export.csv" download>Export CSV</a>` : ""}
       <div class="seg vunitseg" role="group" aria-label="Temperature unit">${["F", "C"].map(x => `<button type="button" data-unit="${x}" class="${x === u ? "on" : ""}" aria-pressed="${x === u}">°${x}</button>`).join("")}</div>
+      <button class="btn sm" id="vtimp">${I.upload} Import</button>
       <button class="btn sm primary" id="vtadd">${I.plus} Add reading</button></div></div>
   ${d.alerts.length ? `<div class="note warnnote">${I.warn}<div><b>Latest out of range: ${esc(d.alerts.join(", "))}.</b> One reading is not a diagnosis; take it again, and call your doctor if it stays out of range or you feel unwell.</div></div>` : ""}
   <div class="vtiles">
     ${tile("bp", "Blood pressure", L.bp ? `${L.bp.systolic}/${L.bp.diastolic}` : "", "mmHg", lvl(inf.bp_categories, L.bp && L.bp.bp_category), L.bp,
       a.bp_count > 1 ? ` · 30-day average ${Math.round(a.systolic)}/${Math.round(a.diastolic)}` : "")}
-    ${tile("pulse", "Pulse", L.pulse ? L.pulse.pulse : "", "bpm", lvl(inf.pulse_levels, L.pulse && L.pulse.pulse_level), L.pulse)}
+    ${tile("pulse", L.pulse && L.pulse.kind === "daily" ? "Resting pulse" : "Pulse", L.pulse ? L.pulse.pulse : "", "bpm", lvl(inf.pulse_levels, L.pulse && L.pulse.pulse_level), L.pulse)}
     ${tile("spo2", "SpO2 (oxygen)", L.spo2 ? L.spo2.spo2 : "", "%", lvl(inf.spo2_levels, L.spo2 && L.spo2.spo2_level), L.spo2)}
     ${tile("temp", "Temperature", L.temp ? (+tempOf(L.temp, u)).toFixed(1) : "", `°${u}`, lvl(inf.temp_levels, L.temp && L.temp.temp_level), L.temp,
       L.temp && L.temp.temp_site ? ` · ${inf.temp_sites[L.temp.temp_site]}` : "")}
@@ -139,6 +142,7 @@ async function viewVitals(pid) {
   const refresh = () => viewVitals(pid).catch(handleErr);
   const ctx = { pid, inf, refresh, u };
   $("#vtadd").onclick = () => readingForm(ctx);
+  $("#vtimp").onclick = () => importDialog(ctx);
   $$("[data-unit]").forEach(b => b.onclick = () => { localStorage.setItem("mv.tempUnit", b.dataset.unit); refresh(); });
   $$("[data-range]").forEach(b => b.onclick = () => { S.vitRange = b.dataset.range; refresh(); });
   const more = $("#vtmore"); if (more) more.onclick = () => { S.vitAll = true; refresh(); };
@@ -180,24 +184,34 @@ function drawCharts(box, readings, inf, u, range) {
     if (r.pulse != null) rows.push(`Pulse ${r.pulse} bpm`);
     if (r.spo2 != null) rows.push(`SpO2 ${r.spo2}% ${r.spo2_level !== "normal" ? lvl(inf.spo2_levels, r.spo2_level) : ""}`);
     if (r.temp_c != null) rows.push(`${esc(fmtTemp(tempOf(r, u), u))} ${r.temp_level !== "normal" ? lvl(inf.temp_levels, r.temp_level) : ""}`);
-    return `<div class="small muted">${esc(fmtWhen(r.taken_at))}</div>${rows.map(x => `<div class="small">${x}</div>`).join("")}`;
+    return `<div class="small muted">${esc(r.kind === "daily" ? `${fmtDate(r.taken_at.slice(0, 10))} · daily average` : fmtWhen(r.taken_at))}</div>${rows.map(x => `<div class="small">${x}</div>`).join("")}`;
   };
   charts.forEach(c => { const el = $(`[data-chart="${c.id}"] .lchartbox`, box); if (el) wireChart(el, c.spec, tip); });
 }
 
 function table(rs, inf, u) {
   return `<div class="card scroll"><table class="stk vtable"><thead><tr><th>When</th><th>Blood pressure</th><th>Pulse</th><th>SpO2</th><th>Temperature</th><th>Notes</th><th></th></tr></thead><tbody>
-  ${rs.map(r => `<tr><td data-l="When" class="nowrap">${esc(fmtWhen(r.taken_at))}</td>
+  ${rs.map(r => `<tr><td data-l="When" class="nowrap">${esc(r.kind === "daily" ? fmtDate(r.taken_at.slice(0, 10)) : fmtWhen(r.taken_at))}${srcLine(r, inf)}</td>
     <td data-l="Blood pressure">${r.systolic != null ? `<b class="num">${r.systolic}/${r.diastolic}</b> ${lvl(inf.bp_categories, r.bp_category)}${r.arm || r.position ? `<div class="small muted">${esc([inf.arms[r.arm], inf.positions[r.position]].filter(Boolean).join(" · "))}</div>` : ""}` : ""}</td>
-    <td data-l="Pulse">${r.pulse != null ? `<span class="num">${r.pulse}</span> ${r.pulse_level !== "normal" ? lvl(inf.pulse_levels, r.pulse_level) : ""}` : ""}</td>
-    <td data-l="SpO2">${r.spo2 != null ? `<span class="num">${r.spo2}%</span> ${r.spo2_level !== "normal" ? lvl(inf.spo2_levels, r.spo2_level) : ""}` : ""}</td>
+    <td data-l="Pulse">${r.pulse != null ? `<span class="num">${r.pulse}</span> ${r.pulse_level !== "normal" ? lvl(inf.pulse_levels, r.pulse_level) : ""}${r.kind === "daily" ? `<div class="small muted">resting</div>` : ""}` : ""}</td>
+    <td data-l="SpO2">${r.spo2 != null ? `<span class="num">${r.spo2}%</span> ${r.spo2_level !== "normal" ? lvl(inf.spo2_levels, r.spo2_level) : ""}${r.spo2_min != null ? `<div class="small muted">lowest ${r.spo2_min}%</div>` : ""}` : ""}</td>
     <td data-l="Temperature">${r.temp_c != null ? `<span class="num">${esc(fmtTemp(tempOf(r, u), u))}</span> ${r.temp_level !== "normal" ? lvl(inf.temp_levels, r.temp_level) : ""}${r.temp_site ? `<div class="small muted">${esc(inf.temp_sites[r.temp_site])}</div>` : ""}` : ""}</td>
     <td data-l="Notes" class="small">${esc(r.notes || "")}</td>
     <td class="num"><button class="btn sm ghost" data-vedit="${esc(r.id)}">Edit</button></td></tr>`).join("")}</tbody></table></div>`;
 }
 
+// Where an imported reading came from: "Daily average · Oura via Health Connect".
+function srcLine(r, inf) {
+  if (!r.source || r.source === "manual") return "";
+  const via = r.source === "apple_health_export" ? "Apple Health" : (inf.sources || {})[r.source] || "";
+  const who = r.app && r.app !== via ? `${r.app} via ${via}` : via;
+  const dev = r.device && !(r.app || "").includes(r.device) ? r.device : "";
+  return `<div class="small muted vsrc">${r.kind === "daily" ? "Daily average · " : ""}${esc([who, dev].filter(Boolean).join(" · "))}</div>`;
+}
+
 function empty() {
-  return `<div class="card empty">${I.heart}<h2>No vitals recorded yet</h2><p>Add blood pressure from a home cuff, oxygen from a pulse oximeter or a temperature, and see how they change over time.</p></div>`;
+  return `<div class="card empty">${I.heart}<h2>No vitals recorded yet</h2><p>Add blood pressure from a home cuff, oxygen from a pulse oximeter or a temperature, and see how they change over time.
+    Or bring them in from a watch, ring or health app with <b>Import</b>.</p></div>`;
 }
 
 async function pickPatient() {
@@ -206,6 +220,81 @@ async function pickPatient() {
   main().innerHTML = `${mobileHead()}<div class="top"><div><h1>Vitals</h1><p class="sub">Vitals are kept in each patient's record, next to their scans, labs and vaccinations. Choose whose to open.</p></div></div>
   <div class="plist">${list.length ? list.map(p => `<a class="card pcard" href="#/vitals/${esc(p.id)}" data-go="vitals/${esc(p.id)}"><div class="avatar">${esc(initials(p.name))}</div><div><h3>${esc(p.name)}</h3><div class="meta">${p.date_of_birth ? `<span>${esc(fmtDate(p.date_of_birth))}</span>` : ""}</div></div></a>`).join("")
     : `<div class="card empty" style="grid-column:1/-1">${I.users}<h2>Add a patient first</h2><p>Vitals belong to a patient record.</p><a class="btn primary" href="#/patients" data-go="patients">Go to patients</a></div>`}</div>`;
+}
+
+// ------------------------------------------------------------------ import
+// Watches, rings and apps: a file here (Apple Health export, CSV), or the
+// phone app's Health Connect sync. Nothing is saved until the review is confirmed.
+const n = (k, one, many) => `${k.toLocaleString()} ${k === 1 ? one : many}`;
+
+async function importDialog(ctx) {
+  const { pid, refresh } = ctx;
+  const imps = await API.req("GET", `/api/patients/${pid}/vitals/imports`);
+  const body = `<div class="stack vimp" id="vimp">
+    <section><h3>From a file</h3>
+      <label class="drop vdrop" tabindex="0"><input type="file" id="vifile" accept=".zip,.xml,.csv,.tsv,.txt,application/zip,text/csv,text/xml" hidden>
+        ${I.upload}<div><b>Choose a file</b><div class="small muted">Apple Health export.zip, or a CSV</div></div></label>
+      <details class="small"><summary>Apple Watch, iPhone and apps that sync to Apple Health</summary>
+        <p>In the Health app on the iPhone, tap your picture, then <b>Export All Health Data</b>, and save or send export.zip to this computer. Blood pressure, blood oxygen, body temperature and resting heart rate are read; steps, workouts and everything else are skipped.</p></details>
+      <details class="small"><summary>CSV from a cuff, an app or a spreadsheet</summary>
+        <p>Omron Connect, Withings, Qardio and most apps can export CSV. The first row should name the columns, such as Date, Time, Systolic, Diastolic, Pulse, SpO2 and Temperature. MedVault's own Export CSV works too.</p></details>
+    </section>
+    <section><h3>From your phone</h3>
+      <p class="small"><b>Android:</b> in the MedVault app, open this patient and choose <b>Health Connect</b> in the menu. It syncs what Samsung Health (Galaxy Watch, Galaxy Ring), Fitbit and Pixel Watch, Garmin Connect, Oura, Ultrahuman, RingConn, Withings, Omron and other apps share with Health Connect.</p>
+      <p class="small"><b>iPhone:</b> use the Apple Health export above.</p>
+    </section>
+    <p class="small muted">What is kept: every blood pressure and body temperature reading; SpO2 spot checks, or one daily average when a watch or ring measures all night; resting heart rate once a day. The same data imported twice is only added once.</p>
+    ${imps.length ? `<section><h3>Imported</h3><div class="vimplist">${imps.map(x => `<div class="row vimprow"><div><b>${esc(x.id.startsWith("sync-") ? `${x.source_label} sync` : x.name || x.source_label)}</b>
+      <div class="small muted">${esc(n(x.readings, "reading", "readings"))} · ${esc(fmtDate((x.first || "").slice(0, 10)))}${x.last && x.last.slice(0, 10) !== (x.first || "").slice(0, 10) ? ` to ${esc(fmtDate(x.last.slice(0, 10)))}` : ""}${x.imported_at ? ` · imported ${esc(fmtDate(x.imported_at.slice(0, 10)))}` : ""}</div></div>
+      <button class="btn sm ghost danger" data-undo="${esc(x.id)}">Remove</button></div>`).join("")}</div></section>` : ""}
+    <p class="err" id="vierr" role="alert"></p></div>`;
+  const mm = modal("Import vitals", body, { wide: true });
+  const input = $("#vifile", mm.el);
+  $(".vdrop", mm.el).onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } };
+  const drop = $(".vdrop", mm.el);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) send(e.dataTransfer.files[0]); };
+  input.onchange = () => input.files[0] && send(input.files[0]);
+  async function send(file) {
+    const box = $("#vimp", mm.el);
+    box.innerHTML = `<div class="card qitem"><span class="spin"></span><div><b>${esc(file.name)}</b><div class="small muted" id="vipt">Uploading…</div></div></div>`;
+    const fd = new FormData(); fd.append("file", file, file.name);
+    try {
+      const r = await API.upload(`/api/patients/${pid}/vitals/import`, fd, f => { const t = $("#vipt", mm.el); if (t) t.textContent = f < 1 ? `Uploading ${Math.round(f * 100)}%` : "Reading the file…"; });
+      review(r);
+    } catch (er) { mm.close(); handleErr(er); }
+  }
+  function review(r) {
+    const s = r.summary, res = r.result;
+    const parts = [s.bp && n(s.bp, "blood pressure reading", "blood pressure readings"), s.spo2 && n(s.spo2, "SpO2 value", "SpO2 values"), s.pulse && n(s.pulse, "pulse value", "pulse values"), s.temp && n(s.temp, "temperature", "temperatures")].filter(Boolean);
+    const known = res.unchanged + res.duplicate + res.ignored;
+    $("#vimp", mm.el).innerHTML = `<div class="stack">
+      <p><b>${esc(r.name)}</b> · ${esc(r.source_label)}</p>
+      <div class="card vimpsum"><div class="vimpnum"><b>${esc(n(res.added, "new reading", "new readings"))}</b> to add</div>
+        <div class="small muted">${esc(parts.join(", "))}${s.daily ? `, as ${esc(n(s.daily, "daily value", "daily values"))} from watches and rings` : ""} · ${esc(fmtDate(s.first.slice(0, 10)))} to ${esc(fmtDate(s.last.slice(0, 10)))}</div>
+        ${known ? `<div class="small muted">${esc(n(known, "reading is", "readings are"))} already in MedVault or were deleted before, and stay as they are.</div>` : ""}
+        ${res.updated ? `<div class="small muted">${esc(n(res.updated, "reading", "readings"))} changed since the last import and will be updated.</div>` : ""}
+        ${res.invalid ? `<div class="small warn">${esc(n(res.invalid, "row", "rows"))} could not be read and will be skipped${res.errors[0] ? `, such as ${esc(res.errors[0].taken_at || "")}: ${esc(res.errors[0].error)}` : ""}.</div>` : ""}</div>
+      ${s.apps.length ? `<div><h3>From</h3><ul class="small vimpapps">${s.apps.map(a => `<li>${esc(a.name)} <span class="muted">· ${esc(n(a.readings, "reading", "readings"))}</span></li>`).join("")}</ul></div>` : ""}
+      <p class="err" id="vierr" role="alert"></p>
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="viok" ${res.added + res.updated ? "" : "disabled"}>${res.added + res.updated ? `Import ${esc(n(res.added + res.updated, "reading", "readings"))}` : "Nothing new to import"}</button></div></div>`;
+    $("#viok", mm.el).onclick = async e => {
+      e.target.disabled = true;
+      try {
+        const d = await API.req("POST", `/api/patients/${pid}/vitals/import/${r.token}`);
+        mm.close(); toast(`Imported ${n(d.added + d.updated, "reading", "readings")}`); refresh();
+      } catch (er) { $("#vierr", mm.el).textContent = er.message; e.target.disabled = false; }
+    };
+  }
+  $$("[data-undo]", mm.el).forEach(b => b.onclick = async () => {
+    const x = imps.find(i => i.id === b.dataset.undo);
+    const sync = x.id.startsWith("sync-");
+    if (!await confirmBox(`Remove ${n(x.readings, "reading", "readings")}?`, sync
+      ? `Every reading the ${esc(x.source_label)} sync added is removed. If the sync is still on in the phone app, it adds them back on its next run; turn it off there first.`
+      : `Every reading this import added is removed, including any you edited since. Existing backups keep their copy.`, "Remove")) return;
+    try { await API.req("DELETE", `/api/patients/${pid}/vitals/imports/${x.id}`); mm.close(); toast("Removed"); refresh(); } catch (er) { handleErr(er); }
+  });
 }
 
 // ------------------------------------------------------------------ form
