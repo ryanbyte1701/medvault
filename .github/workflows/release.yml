@@ -1,0 +1,114 @@
+name: Release
+
+# Push a tag like v1.0.0 to release. This workflow checks that the tag matches the
+# app versions, builds the signed Android APK and opens a DRAFT GitHub release with
+# the APK, its SHA-256 and the notes from CHANGELOG.md. Publish the draft by hand.
+# The Docker image (ghcr.io/<owner>/medvault:<version>) is built by server.yml from
+# the same tag.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - id: v
+        name: Tag, app versions and changelog agree
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          server=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' server/app/main.py)
+          android=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' android/app/build.gradle.kts)
+          apple=$(sed -n 's/.*MARKETING_VERSION: "\(.*\)"/\1/p' apple/project.yml)
+          echo "tag=$version server=$server android=$android apple=$apple"
+          fail=0
+          for v in "$server" "$android" "$apple"; do [ "$v" = "$version" ] || fail=1; done
+          grep -q "^## \[$version\]" CHANGELOG.md || { echo "CHANGELOG.md has no '## [$version]' section"; fail=1; }
+          [ $fail = 0 ] || { echo "::error::Versions do not match the tag $GITHUB_REF_NAME"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  apk:
+    needs: check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+      - name: Decode release keystore (a release APK must be signed)
+        env:
+          KEYSTORE_B64: ${{ secrets.MEDVAULT_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Set the MEDVAULT_KEYSTORE_BASE64, MEDVAULT_KEYSTORE_PASSWORD, MEDVAULT_KEY_ALIAS and MEDVAULT_KEY_PASSWORD secrets to release the APK"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "MEDVAULT_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+      - name: Build signed release APK
+        env:
+          MEDVAULT_KEYSTORE_PASSWORD: ${{ secrets.MEDVAULT_KEYSTORE_PASSWORD }}
+          MEDVAULT_KEY_ALIAS: ${{ secrets.MEDVAULT_KEY_ALIAS }}
+          MEDVAULT_KEY_PASSWORD: ${{ secrets.MEDVAULT_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon assembleRelease
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+      - name: Verify the signature and name the APK
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          apk=$(ls app/build/outputs/apk/release/*.apk | grep -v unsigned | head -1)
+          [ -n "$apk" ] || { echo "::error::No signed release APK was built"; exit 1; }
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$apk"
+          mkdir -p ../dist
+          cp "$apk" "../dist/medvault-android-$VERSION.apk"
+          (cd ../dist && sha256sum "medvault-android-$VERSION.apk" > "medvault-android-$VERSION.apk.sha256")
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-apk
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [check, apk]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-apk
+          path: dist
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '
+            /^## \[/ { if (p) exit; if (index($0, "## [" v "]") == 1) { p = 1; next } }
+            p' CHANGELOG.md > notes.md
+          test -s notes.md
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --draft --verify-tag \
+            --title "MedVault $VERSION" \
+            --notes-file notes.md

@@ -36,7 +36,7 @@ from .forms import Form as UploadForm, FormError, UploadPart, parse_form
 from .spool import Spool, SpoolFull
 from .store import fsync_dir, fsync_tree, write_durable, Store, seal, unseal
 
-VERSION = "0.2.0"
+VERSION = "1.0.0"
 log = logging.getLogger("medvault")
 logging.basicConfig(level=os.environ.get("MEDVAULT_LOG_LEVEL", "INFO"))
 if LEGACY_ENV_USED:
