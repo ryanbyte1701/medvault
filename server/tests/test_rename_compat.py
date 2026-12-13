@@ -40,3 +40,8 @@ def test_old_android_user_agent_still_counts_as_android():
     from app import main
     assert main._client_kind(_Req({"user-agent": "ScanVault-Android/0.5.0"}), None) == "android"
     assert main._client_kind(_Req({"user-agent": "MedVault-Android/0.5.0"}), None) == "android"
+
+
+def test_ios_user_agent_counts_as_ios():
+    from app import main
+    assert main._client_kind(_Req({"user-agent": "MedVault-iOS/1.0.0 (iOS 18.2)"}), None) == "ios"

@@ -87,6 +87,7 @@ fun MedVaultNavHost(container: AppContainer) {
             PatientsScreen(
                 container,
                 onOpen = { nav.navigate("patient/${enc(it)}") },
+                onOpenVitals = { nav.navigate("vitals/${enc(it)}") },
                 onOpenSettings = { nav.navigate("settings") },
                 onOpenActivity = { nav.navigate("activity") },
             )
@@ -137,6 +138,13 @@ fun MedVaultNavHost(container: AppContainer) {
             arguments = listOf(navArgument("id") { type = NavType.StringType }),
         ) { entry ->
             PatientRecord(nav, container, entry.arguments!!.getString("id")!!, PatientTab.Labs)
+        }
+        // The Vitals tab, for the out-of-range alerts on the patient list.
+        composable(
+            "vitals/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.StringType }),
+        ) { entry ->
+            PatientRecord(nav, container, entry.arguments!!.getString("id")!!, PatientTab.Vitals)
         }
         composable(
             "labreport/{id}",
@@ -222,7 +230,7 @@ fun MedVaultNavHost(container: AppContainer) {
     }
 }
 
-/** A patient's record: their scans and their lab results, as two tabs of one screen. */
+/** A patient's record: their scans, lab results and vitals, as tabs of one screen. */
 @Composable
 private fun PatientRecord(nav: NavHostController, container: AppContainer, id: String, tab: PatientTab) {
     PatientDetailScreen(
