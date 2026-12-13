@@ -10,6 +10,7 @@ struct VitalsTab: View {
     @State private var info: VitalsInfo?
     @State private var unavailable = false
     @State private var adding = false
+    @State private var showHealth = false
     @State private var measure: Measure = .bp
     @State private var confirmDelete: VitalReading?
     @State private var error: String?
@@ -38,6 +39,7 @@ struct VitalsTab: View {
                         Text("Add blood pressure, pulse, SpO2 or temperature from a home cuff, pulse oximeter or thermometer.")
                     } actions: {
                         Button("Add reading") { adding = true }.buttonStyle(.borderedProminent)
+                        Button("Sync Apple Health") { showHealth = true }
                     }
                     .listRowBackground(Color.clear)
                 } else {
@@ -48,9 +50,17 @@ struct VitalsTab: View {
         .refreshable { await load() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { adding = true } label: { Label("Add reading", systemImage: "plus") }
-                    .disabled(unavailable)
+                Menu {
+                    Button { adding = true } label: { Label("Add reading", systemImage: "plus") }
+                    Button { showHealth = true } label: { Label("Apple Health…", systemImage: "heart.text.square") }
+                } label: {
+                    Label("Add", systemImage: "plus")
+                }
+                .disabled(unavailable)
             }
+        }
+        .sheet(isPresented: $showHealth) {
+            HealthSyncView(patient: patient)
         }
         .sheet(isPresented: $adding) {
             AddVitalView(patientId: patient.id, info: info) { Task { await load() } }
@@ -258,14 +268,31 @@ struct ReadingRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(Format.dateTime(reading.takenAt)).font(.subheadline.weight(.medium))
+            HStack {
+                Text(reading.isDaily ? "\(Format.day(reading.takenAt)) · daily average" : Format.dateTime(reading.takenAt))
+                    .font(.subheadline.weight(.medium))
+                Spacer()
+                if let origin { Text(origin).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
             HStack(spacing: 10) {
                 if let s = reading.systolic, let d = reading.diastolic { metric("\(s)/\(d)", "mmHg", info?.bpCategories?.snake(reading.bpCategory)) }
                 if let p = reading.pulse { metric("\(p)", "bpm", info?.pulseLevels?.snake(reading.pulseLevel)) }
-                if let s = reading.spo2 { metric("\(s)%", "SpO2", info?.spo2Levels?.snake(reading.spo2Level)) }
+                if let s = reading.spo2 {
+                    metric("\(s)%", reading.spo2Min.map { "SpO2, low \($0)%" } ?? "SpO2", info?.spo2Levels?.snake(reading.spo2Level))
+                }
                 if let t = reading.tempDisplay { metric(t, "", info?.tempLevels?.snake(reading.tempLevel)) }
             }
             if let n = reading.notes, !n.isEmpty { Text(n).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+
+    /// Where a synced or imported reading came from, such as "Oura" or "Apple Health".
+    private var origin: String? {
+        switch reading.source {
+        case nil, "manual"?: return nil
+        case "healthkit"?: return reading.app ?? "Apple Health"
+        case "health_connect"?: return reading.app ?? "Health Connect"
+        default: return reading.app ?? "Imported"
         }
     }
 

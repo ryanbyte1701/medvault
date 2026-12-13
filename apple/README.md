@@ -25,12 +25,25 @@ a session token. It also runs on Apple silicon Macs as a "Designed for iPad" app
     row (value, unit, flag, include or not) before saving.
   - **Vitals**: latest blood pressure, pulse, SpO2 and temperature with their category, a trend
     chart per measure, the 30-day average, all readings, and a form to add one.
+- **Apple Health**: in a patient's Vitals tab, *Add › Apple Health…* links this device's Apple
+  Health to that patient. MedVault then reads blood pressure, blood oxygen (SpO2), body
+  temperature and resting heart rate (from Apple Watch, Oura, Withings, OMRON, Qardio, Ultrahuman,
+  RingConn or any app that writes them to Health) and sends them to `POST
+  /api/patients/{id}/vitals/sync`. Same rules as the server's Apple Health export import and the
+  Android Health Connect sync: every blood pressure and body temperature reading; SpO2 as spot
+  checks when an app has 4 or fewer in a day, otherwise one daily average (with the day's low) per
+  app; resting heart rate merged into that daily reading; finger and toe (skin) temperatures,
+  heart rate samples and sleeping wrist temperature are skipped. The first sync reads the last
+  year; later ones re-read from two days before the previous sync. The server dedupes, so syncing
+  twice never adds a reading twice. MedVault only reads (it never writes to Health), keeps nothing
+  read on the device, and syncs when you open it (at most hourly) or on *Sync now*, because iOS
+  only lets apps read Health while the device is unlocked. Needs a server with wearable import.
 - **Activity**: the server's activity log, for everything or for one patient or study. Requests
   carry a `MedVault-iOS/<version>` User-Agent, so the log shows "iPhone/iPad app".
 - **Settings**: auto-lock delay, light/dark theme, approved certificates, sign out.
 
 Not yet in this first version (they are in the Android app): side-by-side study comparison and
-AI explanations. Apple Health import is planned together with the wearables work.
+AI explanations.
 
 ## Privacy on the device
 
@@ -81,7 +94,9 @@ open MedVault.xcodeproj
 
 To run it on your own iPhone or iPad, pick your team under *Signing & Capabilities* (a free Apple
 ID works for personal installs) or set `DEVELOPMENT_TEAM` in `project.yml`, change the bundle id
-`com.medvault.ios` if Xcode asks for a unique one, and run. Command-line tests:
+`com.medvault.ios` if Xcode asks for a unique one, and run. The app uses the HealthKit
+capability; if your team can't use it, remove the two `healthkit` keys from
+`MedVault/Resources/MedVault.entitlements` (everything but Apple Health keeps working). Command-line tests:
 
 ```sh
 xcodebuild test -project MedVault.xcodeproj -scheme MedVault \
