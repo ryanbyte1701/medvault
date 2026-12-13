@@ -36,6 +36,8 @@
 	<string>MedVault uses the camera to photograph report pages and CD covers and upload them to your vault.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>MedVault uses Face ID to unlock the app.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>MedVault reads blood pressure, blood oxygen, body temperature and resting heart rate from Apple Health and adds them to the Vitals of the patient you choose, on your own MedVault server.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>MedVault connects to your MedVault server when it runs on your home network.</string>
 	<key>UIApplicationSceneManifest</key>

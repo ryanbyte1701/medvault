@@ -115,6 +115,8 @@ final class AppModel {
         signInMessage = message
         SecureFiles.clearTemp()
         SecureFiles.clearPending()
+        // The next account may be someone else's vault.
+        HealthSync.shared.unlink()
         ImageCache.shared.removeAll()
     }
 

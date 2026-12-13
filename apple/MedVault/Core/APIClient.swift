@@ -226,6 +226,11 @@ final class APIClient {
     func addVital(patient: String, _ input: VitalInput) async throws -> VitalReading {
         try await send("POST", "api/patients/\(Self.seg(patient))/vitals", body: input)
     }
+    /// Sends readings from Apple Health (at most 5,000 per call). Needs a server with wearable import.
+    func syncVitals(patient: String, _ request: VitalsSyncRequest) async throws -> VitalsSyncResult {
+        try await send("POST", "api/patients/\(Self.seg(patient))/vitals/sync", body: request)
+    }
+
     func deleteVital(_ id: String) async throws { try await sendNoContent("DELETE", "api/vitals/\(Self.seg(id))") }
 
     // MARK: Plumbing
