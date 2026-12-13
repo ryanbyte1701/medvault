@@ -243,7 +243,7 @@ final class HealthSync {
         var out: [HealthSample] = []
 
         let bp = HKSampleQueryDescriptor(
-            predicates: [.correlationSample(type: HKCorrelationType(.bloodPressure), predicate: predicate)], sortDescriptors: [])
+            predicates: [.correlation(type: HKCorrelationType(.bloodPressure), predicate: predicate)], sortDescriptors: [])
         for c in try await bp.result(for: store) {
             guard let sys = c.objects(for: HKQuantityType(.bloodPressureSystolic)).first as? HKQuantitySample,
                   let dia = c.objects(for: HKQuantityType(.bloodPressureDiastolic)).first as? HKQuantitySample else { continue }
