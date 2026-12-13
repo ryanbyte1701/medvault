@@ -423,6 +423,13 @@ data class VitalReading(
     /** The device that took the reading (a cuff model, a watch); free text. */
     val device: String? = null,
     val notes: String? = null,
+    /** Where it came from: "manual", "health_connect", "healthkit", "apple_health_export", "csv". */
+    val source: String? = null,
+    /** The app that recorded an imported reading ("Samsung Health", "Oura"). */
+    val app: String? = null,
+    /** "daily" for one day's average from a watch or ring (SpO2 overnight, resting pulse). */
+    val kind: String? = null,
+    @SerialName("spo2_min") val spo2Min: Int? = null,
     @SerialName("bp_category") val bpCategory: String? = null,
     @SerialName("spo2_level") val spo2Level: String? = null,
     @SerialName("temp_level") val tempLevel: String? = null,
@@ -506,3 +513,39 @@ data class VitalInput(
         p("device", device); p("notes", notes)
     }
 }
+
+// --- Vitals sync (Health Connect) ------------------------------------------------------------
+
+/** One reading for POST /api/patients/{id}/vitals/sync. The server dedupes on [externalId]. */
+@Serializable
+data class SyncReading(
+    @SerialName("external_id") val externalId: String,
+    @SerialName("taken_at") val takenAt: String,
+    val systolic: Int? = null,
+    val diastolic: Int? = null,
+    val pulse: Int? = null,
+    val spo2: Int? = null,
+    val temp: Double? = null,
+    @SerialName("temp_unit") val tempUnit: String? = null,
+    @SerialName("temp_site") val tempSite: String? = null,
+    val arm: String? = null,
+    val position: String? = null,
+    val device: String? = null,
+    val app: String? = null,
+    val kind: String? = null,
+    @SerialName("spo2_min") val spo2Min: Int? = null,
+    @SerialName("spo2_samples") val spo2Samples: Int? = null,
+)
+
+@Serializable
+data class VitalsSyncRequest(val source: String, val readings: List<SyncReading>)
+
+@Serializable
+data class VitalsSyncResult(
+    val added: Int = 0,
+    val updated: Int = 0,
+    val unchanged: Int = 0,
+    val duplicate: Int = 0,
+    val ignored: Int = 0,
+    val invalid: Int = 0,
+)

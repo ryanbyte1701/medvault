@@ -148,6 +148,9 @@ LABELS = {
     "vital.update": "Edited a vitals reading",
     "vital.delete": "Deleted a vitals reading",
     "vital.export": "Exported vitals",
+    "vital.import": "Imported vitals from a file",
+    "vital.sync": "Synced vitals from a phone",
+    "vital.import_undo": "Removed imported vitals",
     "activity.export": "Exported the activity log",
     "activity.verify": "Checked the activity log",
 }

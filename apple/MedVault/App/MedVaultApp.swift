@@ -103,6 +103,14 @@ struct RootView: View {
                 if model.lockAfter == 0 && model.isSignedIn && model.deviceHasPasscode { lock.lockNow() }
             case .active:
                 lock.willEnterForeground(after: model.lockAfter, enabled: model.isSignedIn && model.deviceHasPasscode)
+                if model.isSignedIn {
+                    let api = model.api
+                    Task {
+                        if await HealthSync.shared.syncIfDue(api: api) {
+                            await MainActor.run { model.refreshTick += 1 }
+                        }
+                    }
+                }
             default:
                 break
             }

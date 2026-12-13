@@ -318,13 +318,13 @@ internal fun toneColors(tone: Tone): Pair<Color, Color> = with(MaterialTheme.col
 private fun ReadingRow(r: VitalReading, unit: String, onClick: () -> Unit) {
     ListItem(
         leadingContent = { Icon(Icons.Default.MonitorHeart, null) },
-        overlineContent = { Text(formatWhen(r.takenAt)) },
+        overlineContent = { Text(if (r.kind == "daily") "${formatWhen(r.takenAt).substringBeforeLast(' ')} · daily average" else formatWhen(r.takenAt)) },
         headlineContent = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (r.hasBp) MeasureLine("${r.systolic}/${r.diastolic} mmHg", VitalLabels.bp[r.bpCategory])
                 val others = listOfNotNull(
-                    r.pulse?.let { "Pulse $it bpm" to VitalLabels.pulse[r.pulseLevel].takeIf { r.pulseLevel != "normal" } },
-                    r.spo2?.let { "SpO2 $it%" to VitalLabels.spo2[r.spo2Level].takeIf { r.spo2Level != "normal" } },
+                    r.pulse?.let { (if (r.kind == "daily") "Resting pulse $it bpm" else "Pulse $it bpm") to VitalLabels.pulse[r.pulseLevel].takeIf { r.pulseLevel != "normal" } },
+                    r.spo2?.let { "SpO2 $it%${r.spo2Min?.let { m -> " (lowest $m%)" } ?: ""}" to VitalLabels.spo2[r.spo2Level].takeIf { r.spo2Level != "normal" } },
                     r.temp(unit)?.let { formatTemp(it, unit) to VitalLabels.temp[r.tempLevel].takeIf { r.tempLevel != "normal" } },
                 )
                 others.forEach { (text, label) -> MeasureLine(text, label) }
@@ -334,7 +334,7 @@ private fun ReadingRow(r: VitalReading, unit: String, onClick: () -> Unit) {
             val details = listOfNotNull(
                 listOfNotNull(VitalLabels.arms[r.arm], VitalLabels.positions[r.position]).joinToString(" · ").ifEmpty { null },
                 r.tempSite?.let { VitalLabels.tempSites[it] }?.let { "Temperature: $it" },
-                r.device, r.notes,
+                sourceLine(r), r.device?.takeIf { r.app?.contains(it) != true }, r.notes,
             )
             if (details.isNotEmpty()) Text(details.joinToString("\n"))
         },
@@ -362,4 +362,18 @@ internal fun SectionTitle(text: String) {
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
     )
+}
+
+private val SOURCE_NAMES = mapOf(
+    "health_connect" to "Health Connect",
+    "healthkit" to "Apple Health",
+    "apple_health_export" to "Apple Health",
+    "csv" to "CSV file",
+    "other" to "another app",
+)
+
+/** "Oura via Health Connect" for an imported reading; null for one typed in. */
+internal fun sourceLine(r: VitalReading): String? {
+    val via = SOURCE_NAMES[r.source ?: return null] ?: return null
+    return if (r.app != null && r.app != via) "${r.app} via $via" else via
 }

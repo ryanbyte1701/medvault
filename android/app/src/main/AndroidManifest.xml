@@ -3,8 +3,19 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Health Connect: read-only access to vitals, to sync them to a patient's Vitals tab.
+         Asked for only when the user opens Health Connect sync; never written to. -->
+    <uses-permission android:name="android.permission.health.READ_BLOOD_PRESSURE" />
+    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
+    <uses-permission android:name="android.permission.health.READ_BODY_TEMPERATURE" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+
     <!-- Lets the app hand a photo request to the system camera app. -->
     <queries>
+        <!-- Health Connect itself, to check it is installed. -->
+        <package android:name="com.google.android.apps.healthdata" />
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
@@ -42,6 +53,27 @@
                 <data android:scheme="medvault" android:host="sso" />
             </intent-filter>
         </activity>
+
+        <!-- Health Connect shows this when the user taps "privacy policy" on MedVault's permission screen. -->
+        <activity
+            android:name=".ui.health.HealthPermissionsActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MedVault">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <!-- Android 14 and newer ask through this alias instead. -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:targetActivity=".ui.health.HealthPermissionsActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <provider
             android:name="androidx.core.content.FileProvider"

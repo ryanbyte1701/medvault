@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Science
@@ -70,7 +71,6 @@ import androidx.compose.material3.Tab
 import com.medvault.android.ui.labs.LabsOverview
 import com.medvault.android.ui.labs.LabsTabContent
 import com.medvault.android.ui.labs.LabsViewModel
-import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -158,6 +158,7 @@ fun PatientDetailScreen(
     initialTab: PatientTab = PatientTab.Scans,
     onOpenLabReport: (String) -> Unit = {},
     onOpenLabTrend: (String) -> Unit = {},
+    onOpenHealthConnect: (patientName: String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val vm: PatientDetailViewModel = viewModel(key = "patient-$patientId") { PatientDetailViewModel(container, patientId) }
@@ -242,6 +243,14 @@ fun PatientDetailScreen(
                                 },
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text("Health Connect (vitals)") },
+                            leadingIcon = { Icon(Icons.Default.MonitorHeart, null) },
+                            onClick = {
+                                menu = false
+                                onOpenHealthConnect(patientName.orEmpty())
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text("Activity") },
                             leadingIcon = { Icon(Icons.Default.History, null) },

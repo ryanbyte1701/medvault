@@ -115,6 +115,17 @@ class AppContainer(val context: Context) {
     }
 
     val pendingUploads = PendingUploads(context, vault)
+
+    /** Health Connect vitals sync to one patient's record (Android's link to watches, rings and cuffs). */
+    val healthSync by lazy { com.medvault.android.data.health.HealthConnectSync(context, this) }
+
+    /** Opening the app syncs Health Connect when automatic sync is on and the last run is over an hour old. */
+    fun syncHealthIfDue() {
+        if (_session.value != SessionState.Ready) return
+        val s = healthSync.settings.value ?: return
+        if (!s.auto || (s.lastSyncMillis ?: 0L) > System.currentTimeMillis() - 60 * 60_000L) return
+        appScope.launch { runCatching { if (healthSync.available) healthSync.syncNow() } }
+    }
     val appLock = AppLock { store.lockTimeoutMinutes }
 
     val theme = ThemeStore(context).also { theme ->
@@ -299,6 +310,7 @@ class AppContainer(val context: Context) {
         SecureFileProvider.revokeAll()
         vault.clear(FileVault.Area.SHARE)
         pendingUploads.clear()
+        runCatching { healthSync.clear() }
         File(context.cacheDir, "captures").deleteRecursively()
         File(context.cacheDir, "shared").deleteRecursively()
     }

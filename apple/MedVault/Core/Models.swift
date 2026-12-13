@@ -346,6 +346,16 @@ struct VitalReading: Decodable, Identifiable, Hashable {
     var tempLevel: String?
     var pulseLevel: String?
     var createdAt: String?
+    /// "manual", "healthkit", "health_connect", an import... (servers with wearable import).
+    var source: String?
+    /// The app that recorded it, such as "Oura" or "Health" (wearable imports).
+    var app: String?
+    var device: String?
+    /// "daily" for a day's average (overnight SpO2, resting heart rate).
+    var kind: String?
+    var spo2Min: Int?
+
+    var isDaily: Bool { kind == "daily" }
 
     /// The temperature the way it was entered (°C or °F).
     var tempDisplay: String? {
@@ -409,6 +419,41 @@ struct VitalInput: Encodable {
     var position: String?
     var tempSite: String?
     var notes: String?
+}
+
+/// One reading for `POST /api/patients/{id}/vitals/sync`. The server dedupes by `externalId`,
+/// so a sync can always be repeated.
+struct SyncReading: Encodable, Equatable {
+    var externalId: String
+    var takenAt: String
+    var systolic: Int?
+    var diastolic: Int?
+    var pulse: Int?
+    var spo2: Int?
+    var temp: Double?
+    var tempUnit: String?
+    var tempSite: String?
+    var arm: String?
+    var position: String?
+    var device: String?
+    var app: String?
+    var kind: String?
+    var spo2Min: Int?
+    var spo2Samples: Int?
+}
+
+struct VitalsSyncRequest: Encodable {
+    let source: String
+    let readings: [SyncReading]
+}
+
+struct VitalsSyncResult: Decodable {
+    var added: Int?
+    var updated: Int?
+    var unchanged: Int?
+    var duplicate: Int?
+    var ignored: Int?
+    var invalid: Int?
 }
 
 // MARK: - Preferences shared with the web app

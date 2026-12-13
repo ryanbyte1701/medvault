@@ -94,6 +94,18 @@ def f_to_c(f: float) -> float:
     return round((f - 32) * 5 / 9, 2)
 
 
+# Where a reading came from. Everything but "manual" arrives through
+# POST /api/patients/{pid}/vitals/sync or a file import (vitalimport.py).
+SOURCES = {
+    "manual": "Entered by hand",
+    "health_connect": "Health Connect",
+    "healthkit": "Apple Health",
+    "apple_health_export": "Apple Health export",
+    "csv": "CSV file",
+    "other": "Other app",
+}
+
+
 def info() -> dict:
     """Choices, labels and ranges for the UI (also built into the preview demo)."""
     return {
@@ -104,4 +116,5 @@ def info() -> dict:
         "pulse_levels": {k: {"label": v[0], "tone": v[1]} for k, v in PULSE_LEVELS.items()},
         "ranges": RANGES_TEXT,
         "limits": RANGE,
+        "sources": SOURCES,
     }

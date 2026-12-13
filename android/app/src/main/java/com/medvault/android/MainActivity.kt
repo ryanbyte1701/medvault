@@ -66,6 +66,7 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         container.appLock.onForeground()
         container.checkExpiry()
+        container.syncHealthIfDue()
     }
 
     override fun onStop() {
