@@ -4,7 +4,7 @@ Each release has a `## [x.y.z]` section. The release workflow
 (`.github/workflows/release.yml`) copies that section into the GitHub release
 when the `vx.y.z` tag is pushed.
 
-## [1.0.0] - unreleased
+## [1.0.0] - 2026-12-13
 
 The first tagged release of MedVault, formerly ScanVault. One version number now
 covers the server and web app, the Android app and the iPhone/iPad app.
@@ -32,6 +32,15 @@ covers the server and web app, the Android app and the iPhone/iPad app.
 - **DentalVault**: dentists, visits, procedures, a tooth chart of restorations
   and invoices, imported from dentist exports (ZIP, PDF, CSV, FHIR, C-CDA) and
   scanned invoices. X-rays in an export open in the viewer.
+- **Wearable import**: bring in vitals from watches, rings and cuffs.
+  - **Android**: Health Connect sync (Samsung Galaxy Watch and Ring, Fitbit and
+    Pixel Watch, Garmin, Oura, Ultrahuman, RingConn, Withings, Omron).
+  - **iPhone and iPad**: Apple Health sync of blood pressure, SpO2, body
+    temperature and resting heart rate into a patient's Vitals. Read-only,
+    deduplicated, and syncs when the app opens or on demand.
+  - **Web**: Apple Health export and CSV import on the Vitals tab, with review
+    and undo.
+  - A sync API for phone apps, and readings show which app they came from.
 - **Home dashboard**: server, vault, backups and storage status, care overview,
   latest records and *Needs attention*.
 - **Android**: a Vitals tab next to Scans and Labs, with charts, alerts on the
@@ -53,3 +62,5 @@ covers the server and web app, the Android app and the iPhone/iPad app.
   [server/README.md](server/README.md#upgrading-from-scanvault).
 - New tables (vitals, vaccines, dental) are created on first start. Take a
   backup before upgrading, as always.
+- Phones syncing wearable data need this server version; older servers tell
+  the app to update the server.
